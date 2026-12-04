@@ -37,6 +37,7 @@ public class StudentView extends JDialog {
     private static final Color ROW_ALT = new Color(248, 250, 252);
 
     private String studentId;
+    private JTabbedPane tabs;
     private JButton btnEdit, btnDelete, btnEmail, btnQRCode, btnAttendance, btnFees, btnResults;
 
     public StudentView(String studentId) {
@@ -134,18 +135,29 @@ public class StudentView extends JDialog {
         wrapper.setBackground(BG_MAIN);
         wrapper.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
 
-        JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP);
+        tabs = new JTabbedPane(JTabbedPane.TOP);
         tabs.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         tabs.setBackground(BG_MAIN);
         tabs.setBorder(BorderFactory.createEmptyBorder(8, 8, 0, 8));
 
+        refreshContent();
+
+        wrapper.add(tabs, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private void refreshContent() {
+        int selectedIndex = tabs.getSelectedIndex();
+        tabs.removeAll();
         tabs.addTab("Basic Info", new StudentInformation(studentId));
         tabs.addTab("Address", new StudentAddressView(studentId));
         tabs.addTab("Academic", createAcademicPanel());
         tabs.addTab("Financial", createFinancialPanel());
-
-        wrapper.add(tabs, BorderLayout.CENTER);
-        return wrapper;
+        if (selectedIndex >= 0 && selectedIndex < tabs.getTabCount()) {
+            tabs.setSelectedIndex(selectedIndex);
+        }
+        tabs.revalidate();
+        tabs.repaint();
     }
 
     // ─────────────────────── ACADEMIC PANEL ───────────────────────────────
@@ -465,6 +477,7 @@ public class StudentView extends JDialog {
     private void editStudent() {
         Window parent = SwingUtilities.getWindowAncestor(this);
         new StudentEditDialog((Frame) parent, studentId).setVisible(true);
+        refreshContent();
     }
 
     private void deleteStudent() {
