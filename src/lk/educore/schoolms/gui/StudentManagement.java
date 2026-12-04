@@ -570,7 +570,14 @@ public class StudentManagement extends JPanel {
         }
 
         String studentId = tableModel.getValueAt(selectedRow, 0).toString();
-        new StudentView(studentId).setVisible(true);
+        StudentView view = new StudentView(studentId);
+        view.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent e) {
+                loadStudentData();
+            }
+        });
+        view.setVisible(true);
     }
 
     private void markAttendance() {
