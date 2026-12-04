@@ -21,6 +21,7 @@ public class TeacherMailDialog extends JDialog {
     private JTextArea txtMessage;
     private JTextField txtAttachment;
     private JCheckBox chkAttachFile;
+    private JButton btnBrowse;
 
     public TeacherMailDialog(Frame parent, String teacherEmail, String teacherName) {
         super(parent, "Send Email to Teacher", true);
@@ -90,7 +91,7 @@ public class TeacherMailDialog extends JDialog {
         txtAttachment = new JTextField(20);
         txtAttachment.setEnabled(false);
         
-        JButton btnBrowse = new JButton("Browse");
+        btnBrowse = new JButton("Browse");
         btnBrowse.setEnabled(false);
         btnBrowse.addActionListener(e -> browseAttachment());
         
@@ -122,6 +123,7 @@ public class TeacherMailDialog extends JDialog {
     private void toggleAttachmentField() {
         boolean enabled = chkAttachFile.isSelected();
         txtAttachment.setEnabled(enabled);
+        btnBrowse.setEnabled(enabled);
     }
 
     private void browseAttachment() {
