@@ -865,16 +865,16 @@ INSERT IGNORE INTO book (title, author, isbn, category_id, quantity, available_q
 ('The Pragmatic Programmer', 'Andrew Hunt', '978-0201616224', 6, 7, 6, 'Addison-Wesley', 1999, 1600.00, 'A-15', 'BK008');
 
 -- ============================================
--- COMPREHENSIVE DEMO DATA
+-- COMPREHENSIVE SAMPLE DATA
 -- Every grade/section has students, subjects, exams, marks,
 -- attendance, fees and library activity.
--- These statements are also safe to run on an existing demo database.
+-- These statements are also safe to run on an existing database.
 -- ============================================
 
 -- Three additional students for every grade/section. Existing students are
 -- kept, so Grade 7A/7B simply have more than three students.
-DROP TEMPORARY TABLE IF EXISTS demo_students;
-CREATE TEMPORARY TABLE demo_students AS
+DROP TEMPORARY TABLE IF EXISTS seed_students;
+CREATE TEMPORARY TABLE seed_students AS
 SELECT
     g.grade_id,
     n.seq,
@@ -891,7 +891,7 @@ SELECT
     CONCAT('student', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0')) AS username,
     CONCAT('student', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0'), '@educore.lk') AS email,
     CONCAT('076', LPAD(g.grade_id * 10 + n.seq, 7, '0')) AS phone,
-    CONCAT('No. ', g.grade_id * 10 + n.seq, ', Demo Road, Anuradhapura') AS address,
+    CONCAT('No. ', g.grade_id * 10 + n.seq, ', Main Road, Anuradhapura') AS address,
     CONCAT('75', LPAD(g.grade_id * 100 + n.seq, 8, '0'), 'V') AS guardian_nic,
     CONCAT('guardian', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0'), '@educore.lk') AS guardian_email,
     CONCAT('077', LPAD(g.grade_id * 10 + n.seq, 7, '0')) AS guardian_phone
@@ -904,22 +904,22 @@ INSERT INTO guardian (first_name, last_name, nic, relationship, phone, email, ad
 SELECT CONCAT('Parent', LPAD(d.grade_id, 2, '0'), LPAD(d.seq, 2, '0')),
        d.last_name, d.guardian_nic,
        CASE WHEN d.gender = 'Female' THEN 'Mother' ELSE 'Father' END,
-       d.guardian_phone, d.guardian_email, d.address, 'Demo Parent'
-FROM demo_students d
+       d.guardian_phone, d.guardian_email, d.address, 'Guardian'
+FROM seed_students d
 WHERE NOT EXISTS (SELECT 1 FROM guardian gd WHERE gd.nic = d.guardian_nic);
 
 INSERT INTO user (username, password, email, user_type_id)
 SELECT d.username,
        '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq',
        d.email, 3
-FROM demo_students d
+FROM seed_students d
 WHERE NOT EXISTS (SELECT 1 FROM user u WHERE u.username = d.username OR u.email = d.email);
 
 INSERT INTO student (student_id, first_name, last_name, dob, gender, nic, email, phone,
                      address, grade_id, guardian_id, user_id, registration_date, is_active)
 SELECT d.student_id, d.first_name, d.last_name, d.dob, d.gender, d.nic, d.email,
        d.phone, d.address, d.grade_id, gd.guardian_id, u.user_id, CURDATE(), TRUE
-FROM demo_students d
+FROM seed_students d
 JOIN guardian gd ON gd.nic = d.guardian_nic
 JOIN user u ON u.username = d.username
 WHERE NOT EXISTS (
@@ -941,8 +941,8 @@ CROSS JOIN (
 
 -- Give every grade a class teacher and a teacher for each subject. Teachers
 -- are assigned round-robin so every seeded teacher account has data.
-DROP TEMPORARY TABLE IF EXISTS demo_grade_teacher;
-CREATE TEMPORARY TABLE demo_grade_teacher AS
+DROP TEMPORARY TABLE IF EXISTS seed_grade_teacher;
+CREATE TEMPORARY TABLE seed_grade_teacher AS
 SELECT gr.grade_id, t.NIC AS teacher_NIC
 FROM (
     SELECT grade_id, ROW_NUMBER() OVER (ORDER BY grade_id) AS rn
@@ -958,18 +958,18 @@ JOIN (
 
 INSERT IGNORE INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year)
 SELECT teacher_NIC, grade_id, TRUE, YEAR(CURDATE())
-FROM demo_grade_teacher;
+FROM seed_grade_teacher;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year)
 SELECT dt.teacher_NIC, s.subject_id, s.grade_id, YEAR(CURDATE())
-FROM demo_grade_teacher dt
+FROM seed_grade_teacher dt
 JOIN subject s ON s.grade_id = dt.grade_id;
 
 -- Two exams for every subject and grade: a past 1st-term exam and an
 -- upcoming 2nd-term exam.
 INSERT INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date,
                   max_marks, duration_minutes, description)
-SELECT CONCAT('Demo ', s.subject_name, ' ', et.exam_type_name, ' - ',
+SELECT CONCAT(s.subject_name, ' ', et.exam_type_name, ' - ',
               g.grade_name, ' ', g.section),
        et.exam_type_id, s.subject_id, s.grade_id,
        DATE_ADD(CURDATE(), INTERVAL (
@@ -977,14 +977,14 @@ SELECT CONCAT('Demo ', s.subject_name, ' ', et.exam_type_name, ' - ',
            + MOD(s.grade_id, 5)
        ) DAY),
        100.00, 90,
-       CONCAT('Auto-generated demo exam: ', s.subject_name, ' ', et.exam_type_name,
+       CONCAT('Auto-generated exam: ', s.subject_name, ' ', et.exam_type_name,
               ' for ', g.grade_name, ' ', g.section)
 FROM subject s
 JOIN grade g ON s.grade_id = g.grade_id
 JOIN exam_type et ON et.exam_type_name IN ('1st Term', '2nd Term')
 WHERE NOT EXISTS (
     SELECT 1 FROM exam e
-    WHERE e.exam_name = CONCAT('Demo ', s.subject_name, ' ', et.exam_type_name,
+    WHERE e.exam_name = CONCAT(s.subject_name, ' ', et.exam_type_name,
                                ' - ', g.grade_name, ' ', g.section)
 );
 
@@ -1001,7 +1001,7 @@ SELECT x.student_id, x.exam_id, x.marks_obtained,
            ELSE 'F'
        END,
        x.teacher_NIC,
-       'Auto-generated demo result'
+       'Auto-generated result'
 FROM (
     SELECT st.student_id, e.exam_id,
            55 + MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + e.exam_id * 7, 41) AS marks_obtained,
@@ -1038,7 +1038,7 @@ SELECT st.student_id,
            WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + n.seq, 12) = 0 THEN NULL
            ELSE '14:00:00'
        END,
-       'Auto-generated demo attendance'
+       'Auto-generated attendance'
 FROM student st
 CROSS JOIN (
     SELECT 0 AS seq UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
@@ -1069,9 +1069,9 @@ SELECT st.student_id, ft.fee_type_id, ft.default_amount,
        END,
        CASE f.seq WHEN 1 THEN DATE_SUB(CURDATE(), INTERVAL 40 DAY) ELSE NULL END,
        CASE f.seq WHEN 1 THEN 'Paid' WHEN 2 THEN 'Pending' ELSE 'Overdue' END,
-       CASE f.seq WHEN 1 THEN CONCAT('RCP-DEMO-', st.student_id, '-1') ELSE NULL END,
+       CASE f.seq WHEN 1 THEN CONCAT('RCP-', st.student_id, '-1') ELSE NULL END,
        CASE f.seq WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' ELSE 'Online' END,
-       CONCAT('Auto-generated demo fee ', f.seq)
+       CONCAT('Auto-generated fee ', f.seq)
 FROM student st
 CROSS JOIN (
     SELECT 1 AS seq UNION ALL SELECT 2 UNION ALL SELECT 3
@@ -1084,7 +1084,7 @@ END
 WHERE NOT EXISTS (
     SELECT 1 FROM fee x
     WHERE x.student_id = st.student_id
-      AND x.remarks = CONCAT('Auto-generated demo fee ', f.seq)
+      AND x.remarks = CONCAT('Auto-generated fee ', f.seq)
 );
 
 -- Finance transactions for both income and expense charts/tables.
@@ -1094,18 +1094,18 @@ SELECT x.description, x.amount, tt.transaction_type_id,
        DATE_SUB(CURDATE(), INTERVAL (x.days_ago) DAY),
        x.category, 'admin', x.reference_no
 FROM (
-    SELECT 'Term fee collection' AS description, 125000.00 AS amount, 'Income' AS type_name, 5 AS days_ago, 'Fees' AS category, 'FIN-DEMO-001' AS reference_no
-    UNION ALL SELECT 'SDS contribution collection', 85000.00, 'Income', 12, 'Fees', 'FIN-DEMO-002'
-    UNION ALL SELECT 'Library fine collection', 12500.00, 'Income', 20, 'Library', 'FIN-DEMO-003'
-    UNION ALL SELECT 'Canteen income', 45000.00, 'Income', 28, 'Canteen', 'FIN-DEMO-004'
-    UNION ALL SELECT 'Donation from old students', 100000.00, 'Income', 45, 'Donations', 'FIN-DEMO-005'
-    UNION ALL SELECT 'Sports meet sponsorship', 75000.00, 'Income', 60, 'Sponsorship', 'FIN-DEMO-006'
-    UNION ALL SELECT 'Teacher salaries', 425000.00, 'Expense', 3, 'Salaries', 'FIN-DEMO-007'
-    UNION ALL SELECT 'Electricity bill', 38000.00, 'Expense', 10, 'Utilities', 'FIN-DEMO-008'
-    UNION ALL SELECT 'Water bill', 14500.00, 'Expense', 16, 'Utilities', 'FIN-DEMO-009'
-    UNION ALL SELECT 'Classroom repairs', 56000.00, 'Expense', 25, 'Maintenance', 'FIN-DEMO-010'
-    UNION ALL SELECT 'Library books purchase', 72000.00, 'Expense', 40, 'Library', 'FIN-DEMO-011'
-    UNION ALL SELECT 'Sports equipment', 32500.00, 'Expense', 55, 'Sports', 'FIN-DEMO-012'
+    SELECT 'Term fee collection' AS description, 125000.00 AS amount, 'Income' AS type_name, 5 AS days_ago, 'Fees' AS category, 'FIN-001' AS reference_no
+    UNION ALL SELECT 'SDS contribution collection', 85000.00, 'Income', 12, 'Fees', 'FIN-002'
+    UNION ALL SELECT 'Library fine collection', 12500.00, 'Income', 20, 'Library', 'FIN-003'
+    UNION ALL SELECT 'Canteen income', 45000.00, 'Income', 28, 'Canteen', 'FIN-004'
+    UNION ALL SELECT 'Donation from old students', 100000.00, 'Income', 45, 'Donations', 'FIN-005'
+    UNION ALL SELECT 'Sports meet sponsorship', 75000.00, 'Income', 60, 'Sponsorship', 'FIN-006'
+    UNION ALL SELECT 'Teacher salaries', 425000.00, 'Expense', 3, 'Salaries', 'FIN-007'
+    UNION ALL SELECT 'Electricity bill', 38000.00, 'Expense', 10, 'Utilities', 'FIN-008'
+    UNION ALL SELECT 'Water bill', 14500.00, 'Expense', 16, 'Utilities', 'FIN-009'
+    UNION ALL SELECT 'Classroom repairs', 56000.00, 'Expense', 25, 'Maintenance', 'FIN-010'
+    UNION ALL SELECT 'Library books purchase', 72000.00, 'Expense', 40, 'Library', 'FIN-011'
+    UNION ALL SELECT 'Sports equipment', 32500.00, 'Expense', 55, 'Sports', 'FIN-012'
 ) x
 JOIN transaction_type tt ON tt.type_name = x.type_name
 WHERE NOT EXISTS (SELECT 1 FROM finance f WHERE f.reference_no = x.reference_no);
@@ -1166,7 +1166,7 @@ INSERT INTO teacher_leave (teacher_NIC, leave_type_id, start_date, end_date,
 SELECT t.NIC, lt.leave_type_id,
        DATE_ADD(CURDATE(), INTERVAL (7 + x.seq * 3) DAY),
        DATE_ADD(CURDATE(), INTERVAL (8 + x.seq * 3) DAY),
-       CONCAT('Auto-generated demo leave ', x.seq),
+       CONCAT('Auto-generated leave ', x.seq),
        CASE x.seq WHEN 1 THEN 'Approved' ELSE 'Pending' END,
        CASE x.seq WHEN 1 THEN 'admin' ELSE NULL END,
        CASE x.seq WHEN 1 THEN NOW() ELSE NULL END
@@ -1181,7 +1181,7 @@ END
 WHERE NOT EXISTS (
     SELECT 1 FROM teacher_leave tl
     WHERE tl.teacher_NIC = t.NIC
-      AND tl.reason = CONCAT('Auto-generated demo leave ', x.seq)
+      AND tl.reason = CONCAT('Auto-generated leave ', x.seq)
 );
 
 -- Extra books so every library category has stock.
@@ -1206,8 +1206,8 @@ WHERE NOT EXISTS (
 
 UPDATE book SET quantity = GREATEST(quantity, 50);
 
--- Remove only auto-generated demo issues so this block stays repeatable.
-DELETE FROM book_issue WHERE remarks LIKE 'Auto-generated demo issue%';
+-- Remove only auto-generated issues so this block stays repeatable.
+DELETE FROM book_issue WHERE remarks LIKE 'Auto-generated issue%';
 
 -- Every student has at least one active library loan.
 INSERT INTO book_issue (book_id, student_id, issue_date, due_date, return_date,
@@ -1225,7 +1225,7 @@ SELECT b.book_id, st.student_id,
            WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, 4) = 0 THEN 'Overdue'
            ELSE 'Issued'
        END,
-       'Auto-generated demo issue active'
+       'Auto-generated issue active'
 FROM student st
 JOIN (
     SELECT book_id, ROW_NUMBER() OVER (ORDER BY book_id) AS rn,
@@ -1247,7 +1247,7 @@ SELECT b.book_id, st.student_id,
        DATE_SUB(CURDATE(), INTERVAL 25 DAY),
        50.00,
        'Returned',
-       'Auto-generated demo issue returned'
+       'Auto-generated issue returned'
 FROM student st
 JOIN (
     SELECT book_id, ROW_NUMBER() OVER (ORDER BY book_id) AS rn,
@@ -1258,7 +1258,7 @@ WHERE MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, 3) = 0
   AND NOT EXISTS (
       SELECT 1 FROM book_issue bi
       WHERE bi.student_id = st.student_id
-        AND bi.remarks = 'Auto-generated demo issue returned'
+        AND bi.remarks = 'Auto-generated issue returned'
   );
 
 -- Keep stock counts consistent with the generated issue records.
@@ -1268,8 +1268,8 @@ SET b.available_qty = GREATEST(0, b.quantity - (
     WHERE bi.book_id = b.book_id AND bi.status IN ('Issued', 'Overdue')
 ));
 
-DROP TEMPORARY TABLE IF EXISTS demo_students;
-DROP TEMPORARY TABLE IF EXISTS demo_grade_teacher;
+DROP TEMPORARY TABLE IF EXISTS seed_students;
+DROP TEMPORARY TABLE IF EXISTS seed_grade_teacher;
 
 -- ============================================
 -- END OF DATABASE SCHEMA
