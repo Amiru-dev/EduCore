@@ -1939,7 +1939,7 @@ public class StudentDashboard extends JFrame {
                 lblDobVal.setText(rs.getString("dob"));
                 lblGenderVal.setText(rs.getString("gender"));
                 lblRegDateVal.setText(rs.getString("registration_date"));
-                lblStatusVal.setText(rs.getInt("is_active") == 1 ? "Active Student" : "Inactive");
+                lblStatusVal.setText(rs.getBoolean("is_active") ? "Active Student" : "Inactive");
 
                 lblEmailVal.setText(rs.getString("email") != null ? rs.getString("email") : "—");
                 lblPhoneVal.setText(rs.getString("phone") != null ? rs.getString("phone") : "—");
