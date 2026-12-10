@@ -1,8 +1,9 @@
 package lk.educore.schoolms.gui;
 
+import javaswingdev.chart.ModelPieChart;
+import javaswingdev.chart.PieChart;
 import lk.educore.schoolms.model.MySQL;
 import lk.educore.schoolms.validate.JOptionIcon;
-import lk.educore.schoolms.charts.PieChart;
 import lk.educore.schoolms.util.ReportGenerator;
 
 import javax.imageio.ImageIO;
@@ -176,7 +177,15 @@ public class FinanceManagement extends JPanel {
                 noDataLabel.setForeground(Color.GRAY);
                 chartPanel.add(noDataLabel, BorderLayout.CENTER);
             } else {
-                JPanel chart = PieChart.createFinancePieChart(income, expense);
+                PieChart chart = new PieChart();
+                chart.setChartType(PieChart.PeiChartType.DONUT_CHART);
+                if (income > 0) {
+                    chart.addData(new ModelPieChart("Income", income, new Color(76, 175, 80)));
+                }
+                if (expense > 0) {
+                    chart.addData(new ModelPieChart("Expense", expense, new Color(244, 67, 54)));
+                }
+                chart.setPreferredSize(new Dimension(280, 220));
                 chartPanel.add(chart, BorderLayout.CENTER);
 
                 DecimalFormat df = new DecimalFormat("'Rs.' #,##0.00");
