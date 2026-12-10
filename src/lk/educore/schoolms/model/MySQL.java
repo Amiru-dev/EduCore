@@ -11,6 +11,7 @@ import java.util.Properties;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import javax.sql.RowSetMetaData;
 import javax.sql.rowset.CachedRowSet;
 import javax.sql.rowset.RowSetProvider;
 
@@ -266,6 +267,18 @@ public class MySQL {
                 ResultSet resultSet = statement.executeQuery(query)) {
             CachedRowSet rowSet = RowSetProvider.newFactory().createCachedRowSet();
             rowSet.populate(resultSet);
+            // CachedRowSetImpl looks up columns by getColumnName() rather than
+            // getColumnLabel(), which breaks SQL aliases (e.g. "col AS alias").
+            if (rowSet.getMetaData() instanceof RowSetMetaData) {
+                RowSetMetaData rowSetMetaData = (RowSetMetaData) rowSet.getMetaData();
+                int columnCount = rowSetMetaData.getColumnCount();
+                for (int i = 1; i <= columnCount; i++) {
+                    String label = rowSetMetaData.getColumnLabel(i);
+                    if (label != null && !label.isEmpty()) {
+                        rowSetMetaData.setColumnName(i, label);
+                    }
+                }
+            }
             return rowSet;
         }
     }
