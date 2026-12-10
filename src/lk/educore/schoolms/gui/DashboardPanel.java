@@ -624,7 +624,7 @@ public class DashboardPanel extends JPanel {
                     + "FROM exam e "
                     + "JOIN subject s ON e.subject_id = s.subject_id "
                     + "WHERE e.exam_date >= CURDATE() "
-                    + "GROUP BY s.subject_id, s.subject_name "
+                    + "GROUP BY s.subject_name "
                     + "ORDER BY count DESC");
 
             int idx = 0;
