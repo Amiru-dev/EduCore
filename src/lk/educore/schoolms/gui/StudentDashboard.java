@@ -1879,7 +1879,7 @@ public class StudentDashboard extends JFrame {
                 lblTitle.setFont(new Font("Segoe UI", Font.BOLD, 13));
                 lblTitle.setForeground(new Color(30, 41, 59));
 
-                JLabel lblSub = new JLabel("📅 " + date + "  |  📍 " + (loc != null ? loc : "School Premises"));
+                JLabel lblSub = new JLabel(date + "  |  " + (loc != null ? loc : "School Premises"));
                 lblSub.setFont(new Font("Segoe UI", Font.PLAIN, 11));
                 lblSub.setForeground(new Color(100, 116, 139));
 
