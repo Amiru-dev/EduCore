@@ -36,7 +36,6 @@ DROP TABLE IF EXISTS vehicle_status;
 DROP TABLE IF EXISTS vehicle_type;
 DROP TABLE IF EXISTS event_status;
 DROP TABLE IF EXISTS transaction_type;
-DROP TABLE IF EXISTS payment_method;
 DROP TABLE IF EXISTS fee_type;
 DROP TABLE IF EXISTS leave_type;
 DROP TABLE IF EXISTS exam_type;
@@ -268,11 +267,12 @@ CREATE TABLE IF NOT EXISTS teacher_leave (
 -- Subject Table
 CREATE TABLE IF NOT EXISTS subject (
     subject_id INT PRIMARY KEY AUTO_INCREMENT,
-    subject_name VARCHAR(100) NOT NULL UNIQUE,
+    subject_name VARCHAR(100) NOT NULL,
     grade_id INT NOT NULL,
     description TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (grade_id) REFERENCES grade(grade_id) ON DELETE CASCADE
+    FOREIGN KEY (grade_id) REFERENCES grade(grade_id) ON DELETE CASCADE,
+    UNIQUE KEY unique_subject_grade (subject_name, grade_id)
 );
 
 -- ============================================
@@ -392,6 +392,7 @@ CREATE TABLE IF NOT EXISTS fee (
     paid_date DATE,
     status ENUM('Pending', 'Paid', 'Overdue', 'Cancelled') DEFAULT 'Pending',
     receipt_no VARCHAR(50) UNIQUE,
+    payment_method VARCHAR(50) NOT NULL DEFAULT 'Cash',
     remarks TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (student_id) REFERENCES student(student_id) ON DELETE CASCADE,
@@ -559,7 +560,7 @@ CREATE INDEX idx_teacher_attendance_date ON teacher_attendance(attendance_date);
 
 -- Insert sample admin user (password: admin123)
 INSERT IGNORE INTO user (username, password, email, user_type_id) VALUES 
-('admin', 'admin123', 'educore.cca@gmail.com', 1);
+('admin', '$2a$12$MxoUMUOhsaGknIn6rI0c2.jhYvzm67M7x4NA2J1BqxFJzN41TC1I6', 'educore.cca@gmail.com', 1);
 
 -- ============================================
 -- SAMPLE GUARDIANS (Sri Lankan)
@@ -582,29 +583,29 @@ INSERT IGNORE INTO guardian (first_name, last_name, nic, relationship, phone, em
 -- ============================================
 
 INSERT IGNORE INTO student (student_id, first_name, last_name, dob, gender, nic, email, phone, address, grade_id, guardian_id, registration_date, is_active) VALUES 
-('STU-0001', 'Dilshan', 'Bandara', '2012-05-15', 'Male', '201245678908', 'dilshan.bandara@gmail.com', '0719876543', 'No. 45, Main Street, Anuradhapura', 7, 1, '2024-01-15', TRUE),
-('STU-0002', 'Sanduni', 'Silva', '2012-08-22', 'Female', '201234567897', 'sanduni.silva@yahoo.com', '0728765432', 'No. 23, School Road, Anuradhapura', 7, 2, '2024-01-16', TRUE),
-('STU-0003', 'Isuru', 'Perera', '2011-03-10', 'Male', '201123456789', 'isuru.perera@hotmail.com', '0737654321', 'No. 67, New Town, Anuradhapura', 8, 3, '2024-01-17', TRUE),
-('STU-0004', 'Ayesha', 'Mohamed', '2012-11-05', 'Female', '201298765432', 'ayesha.mohamed@gmail.com', '0746543210', 'No. 12, Mosque Road, Anuradhapura', 7, 4, '2024-01-18', TRUE),
-('STU-0005', 'Nipun', 'Fernando', '2011-07-18', 'Male', '201187654321', 'nipun.fernando@sltnet.lk', '0755432109', 'No. 89, Hospital Road, Anuradhapura', 8, 5, '2024-01-19', TRUE),
-('STU-0006', 'Rashmi', 'Jayasinghe', '2012-02-28', 'Female', '201276543210', 'rashmi.jayasinghe@gmail.com', '0764321098', 'No. 34, College Avenue, Anuradhapura', 7, 6, '2024-01-20', TRUE),
-('STU-0007', 'Vithusan', 'Kandasamy', '2011-09-12', 'Male', '201165432109', 'vithusan.kandasamy@yahoo.com', '0773210987', 'No. 56, Temple Road, Anuradhapura', 8, 7, '2024-01-21', TRUE),
-('STU-0008', 'Thisara', 'Rathnayake', '2012-04-30', 'Male', '201254321098', 'thisara.rathnayake@gmail.com', '0782109876', 'No. 78, Lake Drive, Anuradhapura', 7, 8, '2024-01-22', TRUE),
-('STU-0009', 'Senuja', 'Dissanayake', '2011-12-08', 'Female', '201143210987', 'senuja.dissanayake@hotmail.com', '0791098765', 'No. 91, Temple Street, Anuradhapura', 8, 9, '2024-01-23', TRUE),
-('STU-0010', 'Yasith', 'Ariyaratne', '2012-06-25', 'Male', '201232109876', 'yasith.ariyaratne@sltnet.lk', '0700987654', 'No. 19, Main Road, Anuradhapura', 7, 10, '2024-01-24', TRUE);
+('STU-0001', 'Dilshan', 'Bandara', '2012-05-15', 'Male', '201245678908', 'dilshan.bandara@gmail.com', '0719876543', 'No. 45, Main Street, Anuradhapura', 4, 1, '2024-01-15', TRUE),
+('STU-0002', 'Sanduni', 'Silva', '2012-08-22', 'Female', '201234567897', 'sanduni.silva@yahoo.com', '0728765432', 'No. 23, School Road, Anuradhapura', 4, 2, '2024-01-16', TRUE),
+('STU-0003', 'Isuru', 'Perera', '2011-03-10', 'Male', '201123456789', 'isuru.perera@hotmail.com', '0737654321', 'No. 67, New Town, Anuradhapura', 5, 3, '2024-01-17', TRUE),
+('STU-0004', 'Ayesha', 'Mohamed', '2012-11-05', 'Female', '201298765432', 'ayesha.mohamed@gmail.com', '0746543210', 'No. 12, Mosque Road, Anuradhapura', 4, 4, '2024-01-18', TRUE),
+('STU-0005', 'Nipun', 'Fernando', '2011-07-18', 'Male', '201187654321', 'nipun.fernando@sltnet.lk', '0755432109', 'No. 89, Hospital Road, Anuradhapura', 5, 5, '2024-01-19', TRUE),
+('STU-0006', 'Rashmi', 'Jayasinghe', '2012-02-28', 'Female', '201276543210', 'rashmi.jayasinghe@gmail.com', '0764321098', 'No. 34, College Avenue, Anuradhapura', 4, 6, '2024-01-20', TRUE),
+('STU-0007', 'Vithusan', 'Kandasamy', '2011-09-12', 'Male', '201165432109', 'vithusan.kandasamy@yahoo.com', '0773210987', 'No. 56, Temple Road, Anuradhapura', 5, 7, '2024-01-21', TRUE),
+('STU-0008', 'Thisara', 'Rathnayake', '2012-04-30', 'Male', '201254321098', 'thisara.rathnayake@gmail.com', '0782109876', 'No. 78, Lake Drive, Anuradhapura', 4, 8, '2024-01-22', TRUE),
+('STU-0009', 'Senuja', 'Dissanayake', '2011-12-08', 'Female', '201143210987', 'senuja.dissanayake@hotmail.com', '0791098765', 'No. 91, Temple Street, Anuradhapura', 5, 9, '2024-01-23', TRUE),
+('STU-0010', 'Yasith', 'Ariyaratne', '2012-06-25', 'Male', '201232109876', 'yasith.ariyaratne@sltnet.lk', '0700987654', 'No. 19, Main Road, Anuradhapura', 4, 10, '2024-01-24', TRUE);
 
 -- Create user accounts for students (password: student123)
 INSERT IGNORE INTO user (username, password, email, user_type_id) VALUES 
-('dilshan.bandara', 'admin123', 'dilshan.bandara@gmail.com', 3),
-('sanduni.silva', 'admin123', 'sanduni.silva@yahoo.com', 3),
-('isuru.perera', 'admin123', 'isuru.perera@hotmail.com', 3),
-('ayesha.mohamed', 'admin123', 'ayesha.mohamed@gmail.com', 3),
-('nipun.fernando', 'admin123', 'nipun.fernando@sltnet.lk', 3),
-('rashmi.jayasinghe', 'admin123', 'rashmi.jayasinghe@gmail.com', 3),
-('vithusan.kandasamy', 'admin123', 'vithusan.kandasamy@yahoo.com', 3),
-('thisara.rathnayake', 'admin123', 'thisara.rathnayake@gmail.com', 3),
-('senuja.dissanayake', 'admin123', 'senuja.dissanayake@hotmail.com', 3),
-('yasith.ariyaratne', 'admin123', 'yasith.ariyaratne@sltnet.lk', 3);
+('dilshan.bandara', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'dilshan.bandara@gmail.com', 3),
+('sanduni.silva', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'sanduni.silva@yahoo.com', 3),
+('isuru.perera', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'isuru.perera@hotmail.com', 3),
+('ayesha.mohamed', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'ayesha.mohamed@gmail.com', 3),
+('nipun.fernando', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'nipun.fernando@sltnet.lk', 3),
+('rashmi.jayasinghe', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'rashmi.jayasinghe@gmail.com', 3),
+('vithusan.kandasamy', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'vithusan.kandasamy@yahoo.com', 3),
+('thisara.rathnayake', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'thisara.rathnayake@gmail.com', 3),
+('senuja.dissanayake', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'senuja.dissanayake@hotmail.com', 3),
+('yasith.ariyaratne', '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq', 'yasith.ariyaratne@sltnet.lk', 3);
 
 -- Update student records with user IDs
 UPDATE student SET user_id = (SELECT user_id FROM user WHERE username = 'dilshan.bandara') WHERE student_id = 'STU-0001';
@@ -623,29 +624,29 @@ UPDATE student SET user_id = (SELECT user_id FROM user WHERE username = 'yasith.
 -- ============================================
 
 INSERT IGNORE INTO teacher (NIC, first_name, last_name, dob, gender, email, phone, address, teacher_type_id, username, password, salary, hire_date, status_id) VALUES 
-('851234567V', 'Sunil', 'Wijesinghe', '1985-03-15', 'Male', 'sunil.wijesinghe@educore.lk', '0711111111', 'No. 10, Teachers Quarters, Anuradhapura', 1, 'sunil.wijesinghe', 'admin123', 75000.00, '2020-01-15', 1),
-('821234567V', 'Malini', 'Samarasinghe', '1987-07-22', 'Female', 'malini.samarasinghe@educore.lk', '0722222222', 'No. 11, Teachers Quarters, Anuradhapura', 1, 'malini.samarasinghe', 'admin123', 72000.00, '2019-06-10', 1),
-('791234567V', 'Kamal', 'Senaratne', '1984-11-08', 'Male', 'kamal.senaratne@educore.lk', '0733333333', 'No. 12, Teachers Quarters, Anuradhapura', 1, 'kamal.senaratne', 'admin123', 78000.00, '2018-03-20', 1),
-('861234567V', 'Deepika', 'Ranaweera', '1988-05-30', 'Female', 'deepika.ranaweera@educore.lk', '0744444444', 'No. 13, Teachers Quarters, Anuradhapura', 1, 'deepika.ranaweera', 'admin123', 71000.00, '2021-01-05', 1),
-('801234567V', 'Pradeep', 'Jayathilake', '1986-09-12', 'Male', 'pradeep.jayathilake@educore.lk', '0755555555', 'No. 14, Teachers Quarters, Anuradhapura', 1, 'pradeep.jayathilake', 'admin123', 76000.00, '2019-09-15', 1),
-('841234567V', 'Samanthi', 'Perera', '1989-02-18', 'Female', 'samanthi.perera@educore.lk', '0766666666', 'No. 15, Teachers Quarters, Anuradhapura', 1, 'samanthi.perera', 'admin123', 73000.00, '2020-07-01', 1),
-('771234567V', 'Nimal', 'Hettiarachchi', '1983-12-25', 'Male', 'nimal.hettiarachchi@educore.lk', '0777777777', 'No. 16, Teachers Quarters, Anuradhapura', 1, 'nimal.hettiarachchi', 'admin123', 80000.00, '2017-04-10', 1),
-('831234567V', 'Rasika', 'Karunaratne', '1985-08-05', 'Male', 'rasika.karunaratne@educore.lk', '0788888888', 'No. 17, Teachers Quarters, Anuradhapura', 1, 'rasika.karunaratne', 'admin123', 74000.00, '2019-02-28', 1),
-('871234567V', 'Nilushi', 'Silva', '1990-04-14', 'Female', 'nilushi.silva@educore.lk', '0799999999', 'No. 18, Teachers Quarters, Anuradhapura', 1, 'nilushi.silva', 'admin123', 70000.00, '2022-01-10', 1),
-('761234567V', 'Asela', 'Bandara', '1982-10-20', 'Male', 'asela.bandara@educore.lk', '0700000000', 'No. 19, Teachers Quarters, Anuradhapura', 1, 'asela.bandara', 'admin123', 82000.00, '2016-06-15', 1);
+('851234567V', 'Sunil', 'Wijesinghe', '1985-03-15', 'Male', 'sunil.wijesinghe@educore.lk', '0711111111', 'No. 10, Teachers Quarters, Anuradhapura', 1, 'sunil.wijesinghe', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 75000.00, '2020-01-15', 1),
+('821234567V', 'Malini', 'Samarasinghe', '1987-07-22', 'Female', 'malini.samarasinghe@educore.lk', '0722222222', 'No. 11, Teachers Quarters, Anuradhapura', 1, 'malini.samarasinghe', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 72000.00, '2019-06-10', 1),
+('791234567V', 'Kamal', 'Senaratne', '1984-11-08', 'Male', 'kamal.senaratne@educore.lk', '0733333333', 'No. 12, Teachers Quarters, Anuradhapura', 1, 'kamal.senaratne', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 78000.00, '2018-03-20', 1),
+('861234567V', 'Deepika', 'Ranaweera', '1988-05-30', 'Female', 'deepika.ranaweera@educore.lk', '0744444444', 'No. 13, Teachers Quarters, Anuradhapura', 1, 'deepika.ranaweera', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 71000.00, '2021-01-05', 1),
+('801234567V', 'Pradeep', 'Jayathilake', '1986-09-12', 'Male', 'pradeep.jayathilake@educore.lk', '0755555555', 'No. 14, Teachers Quarters, Anuradhapura', 1, 'pradeep.jayathilake', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 76000.00, '2019-09-15', 1),
+('841234567V', 'Samanthi', 'Perera', '1989-02-18', 'Female', 'samanthi.perera@educore.lk', '0766666666', 'No. 15, Teachers Quarters, Anuradhapura', 1, 'samanthi.perera', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 73000.00, '2020-07-01', 1),
+('771234567V', 'Nimal', 'Hettiarachchi', '1983-12-25', 'Male', 'nimal.hettiarachchi@educore.lk', '0777777777', 'No. 16, Teachers Quarters, Anuradhapura', 1, 'nimal.hettiarachchi', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 80000.00, '2017-04-10', 1),
+('831234567V', 'Rasika', 'Karunaratne', '1985-08-05', 'Male', 'rasika.karunaratne@educore.lk', '0788888888', 'No. 17, Teachers Quarters, Anuradhapura', 1, 'rasika.karunaratne', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 74000.00, '2019-02-28', 1),
+('871234567V', 'Nilushi', 'Silva', '1990-04-14', 'Female', 'nilushi.silva@educore.lk', '0799999999', 'No. 18, Teachers Quarters, Anuradhapura', 1, 'nilushi.silva', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 70000.00, '2022-01-10', 1),
+('761234567V', 'Asela', 'Bandara', '1982-10-20', 'Male', 'asela.bandara@educore.lk', '0700000000', 'No. 19, Teachers Quarters, Anuradhapura', 1, 'asela.bandara', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 82000.00, '2016-06-15', 1);
 
 -- Create user accounts for teachers (password: teacher123)
 INSERT IGNORE INTO user (username, password, email, user_type_id) VALUES 
-('sunil.wijesinghe', 'admin123', 'sunil.wijesinghe@educore.lk', 2),
-('malini.samarasinghe', 'admin123', 'malini.samarasinghe@educore.lk', 2),
-('kamal.senaratne', 'admin123', 'kamal.senaratne@educore.lk', 2),
-('deepika.ranaweera', 'admin123', 'deepika.ranaweera@educore.lk', 2),
-('pradeep.jayathilake', 'admin123', 'pradeep.jayathilake@educore.lk', 2),
-('samanthi.perera', 'admin123', 'samanthi.perera@educore.lk', 2),
-('nimal.hettiarachchi', 'admin123', 'nimal.hettiarachchi@educore.lk', 2),
-('rasika.karunaratne', 'admin123', 'rasika.karunaratne@educore.lk', 2),
-('nilushi.silva', 'admin123', 'nilushi.silva@educore.lk', 2),
-('asela.bandara', 'admin123', 'asela.bandara@educore.lk', 2);
+('sunil.wijesinghe', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'sunil.wijesinghe@educore.lk', 2),
+('malini.samarasinghe', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'malini.samarasinghe@educore.lk', 2),
+('kamal.senaratne', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'kamal.senaratne@educore.lk', 2),
+('deepika.ranaweera', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'deepika.ranaweera@educore.lk', 2),
+('pradeep.jayathilake', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'pradeep.jayathilake@educore.lk', 2),
+('samanthi.perera', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'samanthi.perera@educore.lk', 2),
+('nimal.hettiarachchi', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'nimal.hettiarachchi@educore.lk', 2),
+('rasika.karunaratne', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'rasika.karunaratne@educore.lk', 2),
+('nilushi.silva', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'nilushi.silva@educore.lk', 2),
+('asela.bandara', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'asela.bandara@educore.lk', 2);
 
 -- Update teacher records with user IDs
 UPDATE teacher SET user_id = (SELECT user_id FROM user WHERE username = 'sunil.wijesinghe') WHERE NIC = '851234567V';
@@ -663,171 +664,194 @@ UPDATE teacher SET user_id = (SELECT user_id FROM user WHERE username = 'asela.b
 -- SAMPLE SUBJECTS
 -- ============================================
 
+-- Grade IDs from the seed above: 4 = Grade 7A, 5 = Grade 7B,
+-- 7 = Grade 8A, 10 = Grade 9A. Keep every subject tied to its real grade.
 INSERT IGNORE INTO subject (subject_name, grade_id, description) VALUES 
-('Mathematics', 7, 'Mathematics for Grade 7'),
-('Science', 7, 'Science for Grade 7'),
-('English', 7, 'English Language for Grade 7'),
-('Sinhala', 7, 'Sinhala Language for Grade 7'),
-('Mathematics', 8, 'Mathematics for Grade 8'),
-('Science', 8, 'Science for Grade 8'),
-('English', 8, 'English Language for Grade 8'),
-('Sinhala', 8, 'Sinhala Language for Grade 8'),
-('Mathematics', 9, 'Mathematics for Grade 9'),
-('Science', 9, 'Science for Grade 9'),
-('English', 9, 'English Language for Grade 9'),
-('Sinhala', 9, 'Sinhala Language for Grade 9');
+('Mathematics', 4, 'Mathematics for Grade 7A'),
+('Science', 4, 'Science for Grade 7A'),
+('English', 4, 'English Language for Grade 7A'),
+('Sinhala', 4, 'Sinhala Language for Grade 7A'),
+('Mathematics', 5, 'Mathematics for Grade 7B'),
+('Science', 5, 'Science for Grade 7B'),
+('English', 5, 'English Language for Grade 7B'),
+('Sinhala', 5, 'Sinhala Language for Grade 7B'),
+('Mathematics', 7, 'Mathematics for Grade 8A'),
+('Science', 7, 'Science for Grade 8A'),
+('English', 7, 'English Language for Grade 8A'),
+('Sinhala', 7, 'Sinhala Language for Grade 8A'),
+('Mathematics', 10, 'Mathematics for Grade 9A'),
+('Science', 10, 'Science for Grade 9A'),
+('English', 10, 'English Language for Grade 9A'),
+('Sinhala', 10, 'Sinhala Language for Grade 9A');
 
 -- ============================================
 -- SAMPLE TEACHER-SUBJECT ASSIGNMENTS
 -- ============================================
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
+SELECT '851234567V', subject_id, 4, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 4 LIMIT 1;
+
+INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
 SELECT '851234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '851234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 8 LIMIT 1;
+SELECT '821234567V', subject_id, 4, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 4 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
 SELECT '821234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '821234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 8 LIMIT 1;
+SELECT '791234567V', subject_id, 4, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 4 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
 SELECT '791234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '791234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 8 LIMIT 1;
+SELECT '861234567V', subject_id, 4, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 4 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
 SELECT '861234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '861234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 8 LIMIT 1;
+SELECT '801234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '801234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 9 LIMIT 1;
+SELECT '801234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '801234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 9 LIMIT 1;
+SELECT '841234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '841234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 9 LIMIT 1;
+SELECT '841234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '841234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 9 LIMIT 1;
+SELECT '771234567V', subject_id, 4, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 4 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '771234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 7 LIMIT 1;
+SELECT '771234567V', subject_id, 5, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 5 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '771234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 8 LIMIT 1;
+SELECT '831234567V', subject_id, 5, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 5 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '831234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 7 LIMIT 1;
+SELECT '831234567V', subject_id, 7, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '831234567V', subject_id, 8, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 8 LIMIT 1;
+SELECT '871234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '871234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 9 LIMIT 1;
+SELECT '871234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '871234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'English' AND grade_id = 9 LIMIT 1;
+SELECT '761234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 10 LIMIT 1;
 
 INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '761234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Science' AND grade_id = 9 LIMIT 1;
-
-INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) 
-SELECT '761234567V', subject_id, 9, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 9 LIMIT 1;
+SELECT '761234567V', subject_id, 10, 2024 FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 10 LIMIT 1;
 
 -- ============================================
 -- SAMPLE TEACHER-CLASS ASSIGNMENTS
 -- ============================================
 
 INSERT IGNORE INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year) VALUES 
-('851234567V', 7, TRUE, 2024),
-('821234567V', 8, TRUE, 2024),
-('791234567V', 9, TRUE, 2024),
-('861234567V', 7, FALSE, 2024),
-('801234567V', 8, FALSE, 2024),
-('841234567V', 9, FALSE, 2024),
-('771234567V', 7, FALSE, 2024),
-('831234567V', 8, FALSE, 2024),
-('871234567V', 9, FALSE, 2024),
-('761234567V', 7, FALSE, 2024);
+('851234567V', 4, TRUE, 2024),
+('821234567V', 7, TRUE, 2024),
+('791234567V', 10, TRUE, 2024),
+('861234567V', 4, FALSE, 2024),
+('801234567V', 5, FALSE, 2024),
+('841234567V', 10, FALSE, 2024),
+('771234567V', 5, FALSE, 2024),
+('831234567V', 7, FALSE, 2024),
+('871234567V', 10, FALSE, 2024),
+('761234567V', 4, FALSE, 2024);
 
 -- ============================================
 -- SAMPLE EXAMS
 -- ============================================
 
 INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'Mathematics 1st Term', 1, subject_id, 7, '2024-03-15', 100, 120, 'First term mathematics examination' 
+SELECT 'Mathematics 1st Term', 1, subject_id, 4, '2024-03-15', 100, 120, 'First term mathematics examination' 
+FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 4 LIMIT 1;
+
+INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
+SELECT 'Science 1st Term', 1, subject_id, 4, '2024-03-18', 100, 90, 'First term science examination' 
+FROM subject WHERE subject_name = 'Science' AND grade_id = 4 LIMIT 1;
+
+INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
+SELECT 'English 1st Term', 1, subject_id, 4, '2024-03-20', 100, 90, 'First term English examination' 
+FROM subject WHERE subject_name = 'English' AND grade_id = 4 LIMIT 1;
+
+INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
+SELECT 'Sinhala 1st Term', 1, subject_id, 4, '2024-03-22', 100, 90, 'First term Sinhala examination' 
+FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 4 LIMIT 1;
+
+INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
+SELECT 'Mathematics 1st Term', 1, subject_id, 7, '2024-03-16', 100, 120, 'First term mathematics examination' 
 FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 7 LIMIT 1;
 
 INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'Science 1st Term', 1, subject_id, 7, '2024-03-18', 100, 90, 'First term science examination' 
+SELECT 'Science 1st Term', 1, subject_id, 7, '2024-03-19', 100, 90, 'First term science examination' 
 FROM subject WHERE subject_name = 'Science' AND grade_id = 7 LIMIT 1;
-
-INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'English 1st Term', 1, subject_id, 7, '2024-03-20', 100, 90, 'First term English examination' 
-FROM subject WHERE subject_name = 'English' AND grade_id = 7 LIMIT 1;
-
-INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'Sinhala 1st Term', 1, subject_id, 7, '2024-03-22', 100, 90, 'First term Sinhala examination' 
-FROM subject WHERE subject_name = 'Sinhala' AND grade_id = 7 LIMIT 1;
-
-INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'Mathematics 1st Term', 1, subject_id, 8, '2024-03-16', 100, 120, 'First term mathematics examination' 
-FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 8 LIMIT 1;
-
-INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) 
-SELECT 'Science 1st Term', 1, subject_id, 8, '2024-03-19', 100, 90, 'First term science examination' 
-FROM subject WHERE subject_name = 'Science' AND grade_id = 8 LIMIT 1;
 
 -- ============================================
 -- SAMPLE FEES
 -- ============================================
 
 INSERT IGNORE INTO fee (student_id, fee_type_id, amount, due_date, status) VALUES 
-('STU-0001', 1, 1000.00, '2024-02-01', 'Pending'),
-('STU-0001', 2, 500.00, '2024-02-01', 'Pending'),
-('STU-0002', 1, 1000.00, '2024-02-01', 'Pending'),
-('STU-0002', 2, 500.00, '2024-02-01', 'Pending'),
-('STU-0003', 1, 1000.00, '2024-02-01', 'Pending'),
-('STU-0003', 2, 500.00, '2024-02-01', 'Pending'),
-('STU-0004', 1, 1000.00, '2024-02-01', 'Pending'),
-('STU-0004', 2, 500.00, '2024-02-01', 'Pending'),
-('STU-0005', 1, 1000.00, '2024-02-01', 'Pending'),
-('STU-0005', 2, 500.00, '2024-02-01', 'Pending');
+('STU-0001', 1, 1000.00, '2024-02-01', 'Overdue'),
+('STU-0001', 2, 500.00, '2024-02-01', 'Overdue'),
+('STU-0002', 1, 1000.00, '2024-02-01', 'Overdue'),
+('STU-0002', 2, 500.00, '2024-02-01', 'Overdue'),
+('STU-0003', 1, 1000.00, '2024-02-01', 'Overdue'),
+('STU-0003', 2, 500.00, '2024-02-01', 'Overdue'),
+('STU-0004', 1, 1000.00, '2024-02-01', 'Overdue'),
+('STU-0004', 2, 500.00, '2024-02-01', 'Overdue'),
+('STU-0005', 1, 1000.00, '2024-02-01', 'Overdue'),
+('STU-0005', 2, 500.00, '2024-02-01', 'Overdue');
 
--- Insert sample teacher
-INSERT IGNORE INTO teacher (NIC, first_name, last_name, dob, gender, email, phone, address, teacher_type_id, username, password, salary, hire_date, status_id, user_id) VALUES 
-('801234567V', 'Dr. Sarah', 'Smith', '1985-03-20', 'Female', 'sarah.smith@educore.com', '0771234569', '456 School Road, Anuradhapura', 1, 'teacher1', '$2a$12$7aWoXIZSUOvCAdHXC1.7MuVF8eZLeLsXrBoYhaKFPvtxZaAaTkLxO', 75000.00, '2020-01-15', 1, 2);
+-- Insert sample teacher login and teacher. The NIC must not collide with Pradeep Jayathilake.
+INSERT IGNORE INTO user (username, password, email, user_type_id) VALUES
+('teacher1', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 'sarah.smith@educore.com', 2);
 
--- Insert sample subject
+INSERT IGNORE INTO teacher (NIC, first_name, last_name, dob, gender, email, phone, address, teacher_type_id, username, password, salary, hire_date, status_id) VALUES 
+('902345678V', 'Dr. Sarah', 'Smith', '1985-03-20', 'Female', 'sarah.smith@educore.com', '0771234569', '456 School Road, Anuradhapura', 1, 'teacher1', '$2a$12$yTYtlecH1RC1ZQRbTkhg7ufKsDoLxZdWxI1Rqydyce97sXUMbnGZO', 75000.00, '2020-01-15', 1);
+
+UPDATE teacher SET user_id = (SELECT user_id FROM user WHERE username = 'teacher1') WHERE NIC = '902345678V';
+
+-- Insert Grade 6 subjects. The composite (subject_name, grade_id) key allows
+-- the same subject name to exist in multiple grades.
 INSERT IGNORE INTO subject (subject_name, grade_id, description) VALUES 
-('Mathematics', 1, 'Mathematics for Grade 6'),
-('Science', 1, 'Science for Grade 6'),
-('English', 1, 'English Language for Grade 6');
+('Mathematics', 1, 'Mathematics for Grade 6A'),
+('Science', 1, 'Science for Grade 6A'),
+('English', 1, 'English Language for Grade 6A'),
+('Mathematics', 2, 'Mathematics for Grade 6B'),
+('Science', 2, 'Science for Grade 6B'),
+('English', 2, 'English Language for Grade 6B'),
+('Mathematics', 3, 'Mathematics for Grade 6C'),
+('Science', 3, 'Science for Grade 6C'),
+('English', 3, 'English Language for Grade 6C');
 
 -- Assign sample teacher to Grade 6A (class teacher) and Grade 6B
 INSERT IGNORE INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year) VALUES 
-('801234567V', 1, TRUE, YEAR(CURDATE())),
-('801234567V', 2, FALSE, YEAR(CURDATE()));
+('902345678V', 1, TRUE, YEAR(CURDATE())),
+('902345678V', 2, FALSE, YEAR(CURDATE()));
 
--- Assign sample teacher to teach Mathematics and Science in Grade 6
-INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) VALUES 
-('801234567V', 1, 1, YEAR(CURDATE())),
-('801234567V', 2, 1, YEAR(CURDATE()));
+-- Assign sample teacher to teach Mathematics and Science in Grade 6A
+INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year)
+SELECT '902345678V', subject_id, 1, YEAR(CURDATE()) FROM subject
+WHERE subject_name = 'Mathematics' AND grade_id = 1 LIMIT 1;
 
--- Insert sample exam
-INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description) VALUES 
-('Term Test 1 - Mathematics', 1, 1, 1, CURDATE() + INTERVAL 7 DAY, 100.00, 90, 'First term test for Mathematics');
+INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year)
+SELECT '902345678V', subject_id, 1, YEAR(CURDATE()) FROM subject
+WHERE subject_name = 'Science' AND grade_id = 1 LIMIT 1;
+
+-- Insert sample exam using the real Grade 6A Mathematics subject ID
+INSERT IGNORE INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date, max_marks, duration_minutes, description)
+SELECT 'Term Test 1 - Mathematics', 1, subject_id, 1, CURDATE() + INTERVAL 7 DAY, 100.00, 90, 'First term test for Mathematics'
+FROM subject WHERE subject_name = 'Mathematics' AND grade_id = 1 LIMIT 1;
 
 -- Insert sample fee (using SDS Contribution - fee_type_id = 1)
 INSERT IGNORE INTO fee (student_id, fee_type_id, amount, due_date, status) VALUES 
-('STU-0001', 1, 1000.00, CURDATE() + INTERVAL 30 DAY, 'Pending');
+('STU-0010', 1, 1000.00, CURDATE() + INTERVAL 30 DAY, 'Pending');
 
 -- Insert sample books
 INSERT IGNORE INTO book (title, author, isbn, category_id, quantity, available_qty, publisher, publication_year, price, location, barcode) VALUES 

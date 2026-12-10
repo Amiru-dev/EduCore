@@ -452,7 +452,7 @@ public class StudentEditDialog extends JDialog {
             if (!guardianNIC.isEmpty()) DataValidator.isValidNIC(guardianNIC);
             if (!guardianEmail.isEmpty()) DataValidator.isValidEmail(guardianEmail);
 
-            Connection conn = MySQL.getConnection();
+            Connection conn = MySQL.openConnection();
             conn.setAutoCommit(false);
 
             try {
@@ -479,19 +479,23 @@ public class StudentEditDialog extends JDialog {
                     section = gradeParts[1];
                 }
 
-                String gradeQuery;
-                if (section != null) {
-                    gradeQuery = "SELECT grade_id FROM grade WHERE grade_name = '" + gradeName + "' AND section = '" + section + "'";
-                } else {
-                    gradeQuery = "SELECT grade_id FROM grade WHERE grade_name = '" + gradeName + "' AND (section IS NULL OR section = '')";
-                }
-
-                ResultSet gradeRs = MySQL.executeSearch(gradeQuery);
                 int gradeId = -1;
-                if (gradeRs.next()) {
-                    gradeId = gradeRs.getInt("grade_id");
+                try (PreparedStatement gradeStmt = conn.prepareStatement(section != null
+                        ? "SELECT grade_id FROM grade WHERE grade_name = ? AND section = ?"
+                        : "SELECT grade_id FROM grade WHERE grade_name = ? AND (section IS NULL OR section = '')")) {
+                    gradeStmt.setString(1, gradeName);
+                    if (section != null) {
+                        gradeStmt.setString(2, section);
+                    }
+                    try (ResultSet gradeRs = gradeStmt.executeQuery()) {
+                        if (gradeRs.next()) {
+                            gradeId = gradeRs.getInt("grade_id");
+                        }
+                    }
                 }
-                gradeRs.close();
+                if (gradeId == -1) {
+                    throw new SQLException("The selected grade could not be found");
+                }
 
                 // 3. Save Student object
                 student.setGradeId(gradeId);
@@ -507,8 +511,54 @@ public class StudentEditDialog extends JDialog {
                         "grade_id = " + student.getGradeId() + " " +
                         "WHERE student_id = '" + student.getStudentId() + "'";
                 Statement studentStmt = conn.createStatement();
-                studentStmt.executeUpdate(studentQuery);
+                int updated = studentStmt.executeUpdate(studentQuery);
                 studentStmt.close();
+
+                if (updated == 0) {
+                    throw new SQLException("Student record not found");
+                }
+
+                // Keep the linked login account in sync with the student's email.
+                String newUsername = student.getEmail() != null && student.getEmail().contains("@")
+                        ? student.getEmail().substring(0, student.getEmail().indexOf('@'))
+                        : student.getStudentId();
+                if (newUsername.trim().isEmpty()) {
+                    newUsername = student.getStudentId();
+                }
+
+                int linkedUserId = -1;
+                try (PreparedStatement userLookup = conn.prepareStatement(
+                        "SELECT user_id FROM student WHERE student_id = ?")) {
+                    userLookup.setString(1, student.getStudentId());
+                    try (ResultSet userRs = userLookup.executeQuery()) {
+                        if (userRs.next()) {
+                            linkedUserId = userRs.getInt("user_id");
+                        }
+                    }
+                }
+
+                if (linkedUserId > 0) {
+                    boolean usernameTaken = false;
+                    try (PreparedStatement userCheck = conn.prepareStatement(
+                            "SELECT user_id FROM user WHERE username = ? AND user_id <> ?")) {
+                        userCheck.setString(1, newUsername);
+                        userCheck.setInt(2, linkedUserId);
+                        try (ResultSet userRs = userCheck.executeQuery()) {
+                            usernameTaken = userRs.next();
+                        }
+                    }
+                    if (usernameTaken) {
+                        newUsername = student.getStudentId();
+                    }
+
+                    try (PreparedStatement userUpdate = conn.prepareStatement(
+                            "UPDATE user SET username = ?, email = ? WHERE user_id = ?")) {
+                        userUpdate.setString(1, newUsername);
+                        userUpdate.setString(2, student.getEmail());
+                        userUpdate.setInt(3, linkedUserId);
+                        userUpdate.executeUpdate();
+                    }
+                }
 
                 conn.commit();
 

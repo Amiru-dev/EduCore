@@ -6,6 +6,7 @@ import javaswingdev.chart.PieChart;
 import lk.educore.schoolms.component.RoundPanel;
 import lk.educore.schoolms.model.MySQL;
 import lk.educore.schoolms.model.SendLogo;
+import lk.educore.schoolms.model.UserSession;
 import lk.educore.schoolms.util.PasswordUtil;
 import lk.educore.schoolms.validate.JOptionIcon;
 
@@ -429,6 +430,7 @@ public class StudentDashboard extends JFrame {
     private void handleLogout() {
         int confirm = JOptionIcon.showConfirmDialog(this, "Are you sure you want to logout?");
         if (confirm == JOptionPane.YES_OPTION) {
+            UserSession.clear();
             dispose();
             new SignIn().setVisible(true);
         }
@@ -960,21 +962,28 @@ public class StudentDashboard extends JFrame {
                 // Verify current password using the same method as SignIn
                 ResultSet rs = MySQL.executeSearch(
                     "SELECT password FROM user WHERE username = '" + username + "'");
-                if (rs.next()) {
-                    String storedPassword = rs.getString("password");
-                    
-                    // Use checkPassword instead of hashPassword for verification
-                    if (!PasswordUtil.checkPassword(currentPassword, storedPassword)) {
-                        JOptionIcon.showWarningDialog(dialog, "Current password is incorrect!");
-                        rs.close();
-                        return;
-                    }
+                if (!rs.next()) {
+                    rs.close();
+                    JOptionIcon.showErrorDialog(dialog, "Unable to find your account. Please sign in again.");
+                    return;
                 }
+
+                String storedPassword = rs.getString("password");
                 rs.close();
+
+                // Use checkPassword instead of hashPassword for verification
+                if (!PasswordUtil.checkPassword(currentPassword, storedPassword)) {
+                    JOptionIcon.showWarningDialog(dialog, "Current password is incorrect!");
+                    return;
+                }
 
                 // Update password
                 String hashedNew = PasswordUtil.hashPassword(newPassword);
-                MySQL.executeIUD("UPDATE user SET password='" + hashedNew + "' WHERE username = '" + username + "'");
+                int updated = MySQL.executeIUD("UPDATE user SET password='" + hashedNew + "' WHERE username = '" + username + "'");
+                if (updated == 0) {
+                    JOptionIcon.showErrorDialog(dialog, "Password could not be changed because your account was not found.");
+                    return;
+                }
                 
                 logger.log(Level.INFO, "Student " + username + " (ID: " + studentId + ") changed their password successfully.");
                 
@@ -1719,9 +1728,9 @@ public class StudentDashboard extends JFrame {
             }
             rs3.close();
 
-            // 4. Books Borrowed
+            // 4. Books Borrowed (overdue books are still borrowed)
             ResultSet rs4 = MySQL.executeSearch(
-                "SELECT COUNT(*) FROM book_issue WHERE student_id='" + studentId + "' AND status='Issued'"
+                "SELECT COUNT(*) FROM book_issue WHERE student_id='" + studentId + "' AND status IN ('Issued','Overdue')"
             );
             if (rs4.next()) {
                 lblBooksBorrowed.setText(String.valueOf(rs4.getInt(1)));
@@ -1966,23 +1975,17 @@ public class StudentDashboard extends JFrame {
                 "ORDER BY e.exam_date DESC"
             );
 
-            double sum = 0;
-            int count = 0;
-            double highest = 0;
-
             while (rs.next()) {
                 resultIdList.add(rs.getInt("result_id"));
                 double marks = rs.getDouble("marks_obtained");
-                sum += marks;
-                count++;
-                if (marks > highest) highest = marks;
+                double maxMarks = rs.getDouble("max_marks");
 
                 resultsTableModel.addRow(new Object[]{
                     rs.getString("exam_name"),
                     rs.getString("subject_name"),
                     rs.getString("exam_type_name"),
                     marks,
-                    rs.getDouble("max_marks"),
+                    maxMarks,
                     rs.getString("grade_letter"),
                     rs.getString("exam_date"),
                     rs.getString("remarks") != null ? rs.getString("remarks") : ""
@@ -1990,15 +1993,46 @@ public class StudentDashboard extends JFrame {
             }
             rs.close();
 
-            if (lblResultAvg != null) {
-                lblResultAvg.setText(count > 0 ? String.format("%.1f%%", sum / count) : "0.0%");
-                lblResultTotal.setText(String.valueOf(count));
-                lblResultHighest.setText(count > 0 ? String.format("%.1f", highest) : "—");
-            }
+            refreshResultSummary();
 
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Results load failed", e);
         }
+    }
+
+    /**
+     * Recalculate the results summary from the rows currently displayed, so
+     * search and term filters update the cards as well as the table.
+     */
+    private void refreshResultSummary() {
+        if (lblResultAvg == null || resultsTableModel == null) return;
+
+        double totalPercent = 0;
+        int count = 0;
+        double highestPercent = 0;
+
+        for (int i = 0; i < resultsTableModel.getRowCount(); i++) {
+            Object marksObj = resultsTableModel.getValueAt(i, 3);
+            Object maxObj = resultsTableModel.getValueAt(i, 4);
+            if (!(marksObj instanceof Number) || !(maxObj instanceof Number)) {
+                continue;
+            }
+            double marks = ((Number) marksObj).doubleValue();
+            double maxMarks = ((Number) maxObj).doubleValue();
+            if (maxMarks <= 0) {
+                continue;
+            }
+            double percent = marks / maxMarks * 100.0;
+            totalPercent += percent;
+            count++;
+            if (percent > highestPercent) {
+                highestPercent = percent;
+            }
+        }
+
+        lblResultAvg.setText(count > 0 ? String.format("%.1f%%", totalPercent / count) : "0.0%");
+        lblResultTotal.setText(String.valueOf(count));
+        lblResultHighest.setText(count > 0 ? String.format("%.1f%%", highestPercent) : "—");
     }
 
     private void filterResultsTable() {
@@ -2045,6 +2079,8 @@ public class StudentDashboard extends JFrame {
                 });
             }
             rs.close();
+
+            refreshResultSummary();
 
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Filter results failed", e);
@@ -2112,16 +2148,40 @@ public class StudentDashboard extends JFrame {
             }
             rs.close();
 
-            if (lblAttTotal != null) {
-                lblAttTotal.setText(String.valueOf(total));
-                lblAttPresent.setText(String.valueOf(present));
-                lblAttAbsent.setText(String.valueOf(absent));
-                lblAttLate.setText(String.valueOf(late));
-            }
+            refreshAttendanceSummary();
 
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Attendance load failed", e);
         }
+    }
+
+    /**
+     * Recalculate the attendance summary cards from the currently visible rows.
+     */
+    private void refreshAttendanceSummary() {
+        if (lblAttTotal == null || attendanceTableModel == null) return;
+
+        int total = attendanceTableModel.getRowCount();
+        int present = 0;
+        int absent = 0;
+        int late = 0;
+
+        for (int i = 0; i < total; i++) {
+            Object statusObj = attendanceTableModel.getValueAt(i, 1);
+            String status = statusObj != null ? statusObj.toString() : "";
+            if ("Present".equalsIgnoreCase(status)) {
+                present++;
+            } else if ("Absent".equalsIgnoreCase(status)) {
+                absent++;
+            } else if ("Late".equalsIgnoreCase(status)) {
+                late++;
+            }
+        }
+
+        lblAttTotal.setText(String.valueOf(total));
+        lblAttPresent.setText(String.valueOf(present));
+        lblAttAbsent.setText(String.valueOf(absent));
+        lblAttLate.setText(String.valueOf(late));
     }
 
     private void filterAttendanceTable() {
@@ -2147,6 +2207,8 @@ public class StudentDashboard extends JFrame {
                 });
             }
             rs.close();
+
+            refreshAttendanceSummary();
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Filter attendance failed", e);
         }
@@ -2166,16 +2228,10 @@ public class StudentDashboard extends JFrame {
                 "ORDER BY f.due_date DESC"
             );
 
-            double total = 0, paid = 0, pending = 0;
-
             while (rs.next()) {
                 feeIdList.add(rs.getInt("fee_id"));
                 double amt = rs.getDouble("amount");
                 String status = rs.getString("status");
-
-                total += amt;
-                if ("Paid".equalsIgnoreCase(status)) paid += amt;
-                else pending += amt;
 
                 feeTableModel.addRow(new Object[]{
                     rs.getString("fee_type_name"),
@@ -2188,15 +2244,45 @@ public class StudentDashboard extends JFrame {
             }
             rs.close();
 
-            if (lblFeeTotal != null) {
-                lblFeeTotal.setText("Rs." + formatNumber(total));
-                lblFeePaid.setText("Rs." + formatNumber(paid));
-                lblFeePending.setText("Rs." + formatNumber(pending));
-            }
+            refreshFeeSummary();
 
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Fee load failed", e);
         }
+    }
+
+    /**
+     * Recalculate fee summary cards from the currently visible rows.
+     */
+    private void refreshFeeSummary() {
+        if (lblFeeTotal == null || feeTableModel == null) return;
+
+        double total = 0;
+        double paid = 0;
+        double pending = 0;
+
+        for (int i = 0; i < feeTableModel.getRowCount(); i++) {
+            Object amountObj = feeTableModel.getValueAt(i, 1);
+            Object statusObj = feeTableModel.getValueAt(i, 4);
+            if (amountObj == null || statusObj == null) {
+                continue;
+            }
+            try {
+                double amount = Double.parseDouble(amountObj.toString().replace(",", ""));
+                total += amount;
+                if ("Paid".equalsIgnoreCase(statusObj.toString())) {
+                    paid += amount;
+                } else if (!"Cancelled".equalsIgnoreCase(statusObj.toString())) {
+                    pending += amount;
+                }
+            } catch (NumberFormatException ignored) {
+                // Ignore malformed display values.
+            }
+        }
+
+        lblFeeTotal.setText("Rs." + formatNumber(total));
+        lblFeePaid.setText("Rs." + formatNumber(paid));
+        lblFeePending.setText("Rs." + formatNumber(pending));
     }
 
     private void filterFeeTable() {
@@ -2228,6 +2314,8 @@ public class StudentDashboard extends JFrame {
                 });
             }
             rs.close();
+
+            refreshFeeSummary();
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Filter fee failed", e);
         }
@@ -2247,17 +2335,9 @@ public class StudentDashboard extends JFrame {
                 "ORDER BY bi.issue_date DESC"
             );
 
-            int issued = 0, overdue = 0, returned = 0;
-            double fines = 0;
-
             while (rs.next()) {
                 String st = rs.getString("status");
                 double fine = rs.getDouble("fine");
-                fines += fine;
-
-                if ("Issued".equalsIgnoreCase(st)) issued++;
-                else if ("Overdue".equalsIgnoreCase(st)) overdue++;
-                else if ("Returned".equalsIgnoreCase(st)) returned++;
 
                 myBooksTableModel.addRow(new Object[]{
                     rs.getString("title"),
@@ -2272,16 +2352,48 @@ public class StudentDashboard extends JFrame {
             }
             rs.close();
 
-            if (lblLibIssued != null) {
-                lblLibIssued.setText(String.valueOf(issued));
-                lblLibOverdue.setText(String.valueOf(overdue));
-                lblLibReturned.setText(String.valueOf(returned));
-                lblLibFines.setText("Rs." + formatNumber(fines));
-            }
+            refreshLibrarySummary();
 
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Library load failed", e);
         }
+    }
+
+    /**
+     * Recalculate library summary cards from the currently visible rows.
+     */
+    private void refreshLibrarySummary() {
+        if (lblLibIssued == null || myBooksTableModel == null) return;
+
+        int issued = 0;
+        int overdue = 0;
+        int returned = 0;
+        double fines = 0;
+
+        for (int i = 0; i < myBooksTableModel.getRowCount(); i++) {
+            Object statusObj = myBooksTableModel.getValueAt(i, 7);
+            Object fineObj = myBooksTableModel.getValueAt(i, 6);
+            String status = statusObj != null ? statusObj.toString() : "";
+            if ("Issued".equalsIgnoreCase(status)) {
+                issued++;
+            } else if ("Overdue".equalsIgnoreCase(status)) {
+                overdue++;
+            } else if ("Returned".equalsIgnoreCase(status)) {
+                returned++;
+            }
+            if (fineObj != null) {
+                try {
+                    fines += Double.parseDouble(fineObj.toString().replace(",", ""));
+                } catch (NumberFormatException ignored) {
+                    // Ignore malformed display values.
+                }
+            }
+        }
+
+        lblLibIssued.setText(String.valueOf(issued));
+        lblLibOverdue.setText(String.valueOf(overdue));
+        lblLibReturned.setText(String.valueOf(returned));
+        lblLibFines.setText("Rs." + formatNumber(fines));
     }
 
     private void filterMyBooksTable() {
@@ -2313,6 +2425,8 @@ public class StudentDashboard extends JFrame {
                 });
             }
             rs.close();
+
+            refreshLibrarySummary();
         } catch (Exception e) {
             SignIn.getLoggerObject().log(Level.WARNING, "Filter my books failed", e);
         }

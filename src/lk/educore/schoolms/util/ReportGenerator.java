@@ -61,22 +61,19 @@ public class ReportGenerator {
                 return;
             }
 
-            // Get database connection from MySQL class
-            Connection connection = MySQL.getConnection();
-
-            JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, connection);
+            JasperPrint jasperPrint;
+            try (Connection connection = MySQL.openConnection()) {
+                jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, connection);
+            }
 
             // Check if report has pages
             if (jasperPrint.getPages().isEmpty()) {
                 JOptionIcon.showWarningDialog(null, "The report has no records to display.");
-                connection.close();
                 return;
             }
 
             // Display the report
             displayReport(jasperPrint, title != null ? title : reportName);
-
-            connection.close();
 
         } catch (Exception e) {
             JOptionIcon.showErrorDialog(null, "Error generating report: " + e.getMessage());
@@ -115,15 +112,13 @@ public class ReportGenerator {
                 return;
             }
 
-            // Get database connection from MySQL class
-            Connection connection = MySQL.getConnection();
-
-            JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, connection);
+            JasperPrint jasperPrint;
+            try (Connection connection = MySQL.openConnection()) {
+                jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, connection);
+            }
 
             // Export to PDF
             JasperExportManager.exportReportToPdfFile(jasperPrint, outputFile);
-
-            connection.close();
 
             JOptionIcon.showSuccessDialog(null, "Report exported to PDF:\n" + outputFile);
 

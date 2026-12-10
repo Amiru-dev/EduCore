@@ -131,7 +131,7 @@ public class EventManagement extends JPanel {
         try {
             tableModel.setRowCount(0);
 
-            ResultSet rs = MySQL.executeSearch("SELECT e.event_id, e.event_name, e.description, e.location, e.start_date, e.end_date, es.status_name " +
+            ResultSet rs = MySQL.executeSearch("SELECT e.event_id, e.event_name, e.description, e.location, DATE(e.start_date) AS start_date, DATE(e.end_date) AS end_date, es.status_name " +
                           "FROM event e " +
                           "JOIN event_status es ON e.event_status_id = es.event_status_id " +
                           "ORDER BY e.start_date DESC");
@@ -160,7 +160,7 @@ public class EventManagement extends JPanel {
         try {
             tableModel.setRowCount(0);
 
-            String query = "SELECT e.event_id, e.event_name, e.description, e.location, e.start_date, e.end_date, es.status_name " +
+            String query = "SELECT e.event_id, e.event_name, e.description, e.location, DATE(e.start_date) AS start_date, DATE(e.end_date) AS end_date, es.status_name " +
                           "FROM event e " +
                           "JOIN event_status es ON e.event_status_id = es.event_status_id ";
 
@@ -227,10 +227,10 @@ public class EventManagement extends JPanel {
         JTextField txtLocation = new JTextField(20);
         JComboBox<String> cmbStatus = new JComboBox<>(new String[]{"Active", "Completed", "Cancelled", "Postponed"});
         com.toedter.calendar.JDateChooser startDateChooser = new com.toedter.calendar.JDateChooser();
-        startDateChooser.setDateFormatString("yyyy-MM-dd HH:mm:ss");
+        startDateChooser.setDateFormatString("yyyy-MM-dd");
         startDateChooser.setDate(new Date());
         com.toedter.calendar.JDateChooser endDateChooser = new com.toedter.calendar.JDateChooser();
-        endDateChooser.setDateFormatString("yyyy-MM-dd HH:mm:ss");
+        endDateChooser.setDateFormatString("yyyy-MM-dd");
 
         JPanel formPanel = new JPanel(new GridBagLayout());
         formPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 5, 15));
@@ -301,7 +301,7 @@ public class EventManagement extends JPanel {
                 JOptionIcon.showWarningDialog(dialog, "Start date is required.");
                 return;
             }
-            if (endDate != null && endDate.before(startDate)) {
+            if (endDate != null && truncateToDate(endDate).before(truncateToDate(startDate))) {
                 JOptionIcon.showWarningDialog(dialog, "End date cannot come before start date.");
                 return;
             }
@@ -349,7 +349,7 @@ public class EventManagement extends JPanel {
             return;
         }
 
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
         String startDateStr = sdf.format(startDate);
         String endDateStr = endDate != null ? "'" + sdf.format(endDate) + "'" : "NULL";
 
@@ -367,10 +367,12 @@ public class EventManagement extends JPanel {
 
             String descVal = description.isEmpty() ? "NULL" : "'" + description.replace("'", "''") + "'";
             String locVal = location.isEmpty() ? "NULL" : "'" + location.replace("'", "''") + "'";
+            String createdBy = UserSession.get() != null && UserSession.get().getUsername() != null
+                    ? UserSession.get().getUsername().replace("'", "''") : "System";
 
             String sql = "INSERT INTO event (event_name, description, location, start_date, end_date, event_status_id, created_by) VALUES ('"
                     + eventName.replace("'", "''") + "', " + descVal + ", " + locVal + ", '" + startDateStr + "', "
-                    + endDateStr + ", " + statusId + ", 'admin')";
+                    + endDateStr + ", " + statusId + ", '" + createdBy + "')";
 
             int rows = MySQL.executeIUD(sql);
 
@@ -435,19 +437,15 @@ public class EventManagement extends JPanel {
         JComboBox<String> cmbStatus = new JComboBox<>(new String[]{"Active", "Completed", "Cancelled", "Postponed"});
         cmbStatus.setSelectedItem(status);
         com.toedter.calendar.JDateChooser startDateChooser = new com.toedter.calendar.JDateChooser();
-        startDateChooser.setDateFormatString("yyyy-MM-dd HH:mm:ss");
-        try {
-            startDateChooser.setDate(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(startDate));
-        } catch (Exception e) {
-            startDateChooser.setDate(new Date());
-        }
+        startDateChooser.setDateFormatString("yyyy-MM-dd");
+        Date parsedStart = parseEventDate(startDate);
+        startDateChooser.setDate(parsedStart != null ? parsedStart : new Date());
         com.toedter.calendar.JDateChooser endDateChooser = new com.toedter.calendar.JDateChooser();
-        endDateChooser.setDateFormatString("yyyy-MM-dd HH:mm:ss");
-        if (endDate != null && !endDate.equals("null")) {
-            try {
-                endDateChooser.setDate(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(endDate));
-            } catch (Exception e) {
-                // Ignore parse error
+        endDateChooser.setDateFormatString("yyyy-MM-dd");
+        if (endDate != null && !endDate.equals("null") && !endDate.isEmpty()) {
+            Date parsedEnd = parseEventDate(endDate);
+            if (parsedEnd != null) {
+                endDateChooser.setDate(parsedEnd);
             }
         }
 
@@ -520,7 +518,7 @@ public class EventManagement extends JPanel {
                 JOptionIcon.showWarningDialog(dialog, "Start date is required.");
                 return;
             }
-            if (newEndDate != null && newEndDate.before(newStartDate)) {
+            if (newEndDate != null && truncateToDate(newEndDate).before(truncateToDate(newStartDate))) {
                 JOptionIcon.showWarningDialog(dialog, "End date cannot come before start date.");
                 return;
             }
@@ -568,7 +566,7 @@ public class EventManagement extends JPanel {
             return;
         }
 
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
         String startDateStr = sdf.format(newStartDate);
         String endDateStr = newEndDate != null ? "'" + sdf.format(newEndDate) + "'" : "NULL";
 
@@ -606,6 +604,37 @@ public class EventManagement extends JPanel {
 
         } catch (Exception ex) {
             JOptionIcon.showErrorDialog(this, "Error updating event: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Parse a date stored by this screen. Older rows may contain full
+     * timestamps, so both formats are accepted.
+     */
+    private static Date parseEventDate(String value) {
+        if (value == null || value.trim().isEmpty() || "null".equals(value)) {
+            return null;
+        }
+        String[] patterns = {"yyyy-MM-dd", "yyyy-MM-dd HH:mm:ss"};
+        for (String pattern : patterns) {
+            try {
+                return new SimpleDateFormat(pattern).parse(value);
+            } catch (Exception ignored) {
+                // Try the next format.
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Strip the time component so dates on the same day compare as equal.
+     */
+    private static Date truncateToDate(Date date) {
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            return sdf.parse(sdf.format(date));
+        } catch (Exception e) {
+            return date;
         }
     }
 

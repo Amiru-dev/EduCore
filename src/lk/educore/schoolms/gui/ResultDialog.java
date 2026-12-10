@@ -147,7 +147,8 @@ public class ResultDialog extends JDialog {
     private void loadResultDetails() {
         try {
             ResultSet rs = MySQL.executeSearch("SELECT r.student_id, s.first_name, s.last_name, e.exam_name, sub.subject_name, " +
-                          "r.marks_obtained, r.grade_letter, t.first_name as teacher_first, t.last_name as teacher_last, r.remarks " +
+                          "r.marks_obtained, r.grade_letter, " +
+                          "COALESCE(CONCAT(t.first_name, ' ', t.last_name), 'Not assigned') AS teacher_name, r.remarks " +
                           "FROM result r " +
                           "JOIN student s ON r.student_id = s.student_id " +
                           "JOIN exam e ON r.exam_id = e.exam_id " +
@@ -161,9 +162,11 @@ public class ResultDialog extends JDialog {
                 lblExamName.setText(rs.getString("exam_name"));
                 lblSubject.setText(rs.getString("subject_name"));
                 lblMarks.setText(String.valueOf(rs.getDouble("marks_obtained")));
-                lblGrade.setText(rs.getString("grade_letter"));
-                lblTeacher.setText(rs.getString("teacher_first") + " " + rs.getString("teacher_last"));
-                lblRemarks.setText(rs.getString("remarks"));
+                String grade = rs.getString("grade_letter");
+                lblGrade.setText(grade != null ? grade : "");
+                lblTeacher.setText(rs.getString("teacher_name"));
+                String remarks = rs.getString("remarks");
+                lblRemarks.setText(remarks != null ? remarks : "");
             }
             
             rs.close();

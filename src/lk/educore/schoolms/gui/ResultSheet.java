@@ -114,7 +114,7 @@ public class ResultSheet extends JDialog {
             tableModel.setRowCount(0);
             
             ResultSet rs = MySQL.executeSearch("SELECT r.student_id, s.first_name, s.last_name, r.marks_obtained, r.grade_letter, " +
-                          "t.first_name as teacher_first, t.last_name as teacher_last " +
+                          "COALESCE(CONCAT(t.first_name, ' ', t.last_name), 'Not assigned') AS teacher_name " +
                           "FROM result r " +
                           "JOIN student s ON r.student_id = s.student_id " +
                           "LEFT JOIN teacher t ON r.teacher_NIC = t.NIC " +
@@ -126,7 +126,7 @@ public class ResultSheet extends JDialog {
                 String studentName = rs.getString("first_name") + " " + rs.getString("last_name");
                 double marks = rs.getDouble("marks_obtained");
                 String grade = rs.getString("grade_letter");
-                String teacher = rs.getString("teacher_first") + " " + rs.getString("teacher_last");
+                String teacher = rs.getString("teacher_name");
                 
                 tableModel.addRow(new Object[]{studentId, studentName, marks, grade, teacher});
             }
@@ -254,9 +254,14 @@ public class ResultSheet extends JDialog {
                     }
                     checkRs.close();
 
-                    // Insert result
-                    String query = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks) VALUES ('" +
-                            examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '" + remarks + "')";
+                    // Insert result, recording the teacher who entered it when
+                    // the current user is a teacher.
+                    UserSession teacherSession = UserSession.get();
+                    String teacherNic = teacherSession != null && teacherSession.isTeacher()
+                            ? teacherSession.getTeacherNIC() : null;
+                    String teacherValue = teacherNic == null ? "NULL" : "'" + teacherNic + "'";
+                    String query = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks, teacher_NIC) VALUES ('" +
+                            examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '" + remarks.replace("'", "''") + "', " + teacherValue + ")";
 
                     MySQL.executeIUD(query);
 
@@ -355,6 +360,17 @@ public class ResultSheet extends JDialog {
         gbc.weightx = 1.0;
         gbc.gridheight = 2;
         JTextArea txtRemarks = new JTextArea(3, 20);
+        try {
+            ResultSet remarksRs = MySQL.executeSearch("SELECT remarks FROM result WHERE exam_id = '"
+                    + examId + "' AND student_id = '" + studentId + "'");
+            if (remarksRs.next()) {
+                String existingRemarks = remarksRs.getString("remarks");
+                txtRemarks.setText(existingRemarks != null ? existingRemarks : "");
+            }
+            remarksRs.close();
+        } catch (Exception ex) {
+            JOptionIcon.showErrorDialog(this, "Error loading remarks: " + ex.getMessage());
+        }
         JScrollPane remarksScrollPane = new JScrollPane(txtRemarks);
         formPanel.add(remarksScrollPane, gbc);
 
@@ -379,27 +395,35 @@ public class ResultSheet extends JDialog {
 
                 // Get max marks for this exam
                 ResultSet maxRs = MySQL.executeSearch("SELECT max_marks FROM exam WHERE exam_id = '" + examId + "'");
-                if (maxRs.next()) {
-                    double maxMarks = maxRs.getDouble("max_marks");
+                if (!maxRs.next()) {
                     maxRs.close();
-
-                    if (marks < 0 || marks > maxMarks) {
-                        JOptionIcon.showWarningDialog(dialog, "Marks must be between 0 and " + maxMarks);
-                        return;
-                    }
-
-                    // Calculate new grade
-                    String newGrade = calculateGrade(marks, maxMarks);
-
-                    // Update result
-                    String query = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '" + newGrade + "', remarks = '" + remarks + "' WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
-
-                    MySQL.executeIUD(query);
-
-                    JOptionIcon.showSuccessDialog(dialog, "Result updated successfully!");
-                    dialog.dispose();
-                    loadResults();
+                    JOptionIcon.showErrorDialog(dialog, "The selected exam could not be found.");
+                    return;
                 }
+                double maxMarks = maxRs.getDouble("max_marks");
+                maxRs.close();
+
+                if (marks < 0 || marks > maxMarks) {
+                    JOptionIcon.showWarningDialog(dialog, "Marks must be between 0 and " + maxMarks);
+                    return;
+                }
+
+                // Calculate new grade
+                String newGrade = calculateGrade(marks, maxMarks);
+
+                // Update the result, recording the editing teacher when applicable.
+                UserSession session = UserSession.get();
+                String teacherSet = session != null && session.isTeacher() && session.getTeacherNIC() != null
+                        ? ", teacher_NIC = '" + session.getTeacherNIC() + "'" : "";
+                String query = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '" + newGrade
+                        + "', remarks = '" + remarks.replace("'", "''") + "'" + teacherSet
+                        + " WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
+
+                MySQL.executeIUD(query);
+
+                JOptionIcon.showSuccessDialog(dialog, "Result updated successfully!");
+                dialog.dispose();
+                loadResults();
             } catch (NumberFormatException ex) {
                 JOptionIcon.showWarningDialog(dialog, "Marks must be a valid number.");
             } catch (Exception ex) {

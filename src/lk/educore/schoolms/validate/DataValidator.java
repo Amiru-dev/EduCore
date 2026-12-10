@@ -11,7 +11,7 @@ public class DataValidator {
 
     // Email regex pattern
     private static final String EMAIL_PATTERN = 
-        "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,6}$";
+        "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$";
     
     // Sri Lankan NIC pattern (old: 9 digits + V/X, new: 12 digits)
     private static final String NIC_OLD_PATTERN = "^[0-9]{9}[vVxX]$";
@@ -23,8 +23,9 @@ public class DataValidator {
     // Student ID pattern (STU-XXXX)
     private static final String STUDENT_ID_PATTERN = "^STU-[0-9]{4}$";
     
-    // Letters only pattern
-    private static final String LETTERS_ONLY_PATTERN = "^[a-zA-Z\\s]+$";
+    // Letters only pattern (supports Unicode letters, spaces, apostrophes,
+    // periods and hyphens used in personal names)
+    private static final String LETTERS_ONLY_PATTERN = "^(?=.*\\p{L})[\\p{L}\\s.'-]+$";
     
     // Numbers only pattern
     private static final String NUMBERS_ONLY_PATTERN = "^[0-9]+$";
@@ -159,7 +160,7 @@ public class DataValidator {
         Matcher matcher = pattern.matcher(text);
         
         if (!matcher.matches()) {
-            throw new ValidationException(fieldName + " should contain only letters", "name", text, LETTERS_ONLY_PATTERN);
+            throw new ValidationException(fieldName + " should contain only letters, spaces, apostrophes and hyphens", "name", text, LETTERS_ONLY_PATTERN);
         }
         
         return true;

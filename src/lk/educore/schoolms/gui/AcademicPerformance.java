@@ -17,9 +17,25 @@ public class AcademicPerformance extends JPanel {
 
     private JTable performanceTable;
     private DefaultTableModel tableModel;
-    private JComboBox<String> cmbGrade;
+    private JComboBox<GradeOption> cmbGrade;
     private JComboBox<String> cmbSubject;
     private JButton btnAnalyze, btnRefresh;
+
+    private static final class GradeOption {
+
+        private final int gradeId;
+        private final String label;
+
+        GradeOption(int gradeId, String label) {
+            this.gradeId = gradeId;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     public AcademicPerformance() {
         initComponents();
@@ -44,7 +60,12 @@ public class AcademicPerformance extends JPanel {
         loadGrades();
         
         cmbSubject = new JComboBox<>();
-        loadSubjects();
+        GradeOption initialGrade = (GradeOption) cmbGrade.getSelectedItem();
+        loadSubjects(initialGrade != null ? initialGrade.gradeId : -1);
+        cmbGrade.addActionListener(e -> {
+            GradeOption selectedGrade = (GradeOption) cmbGrade.getSelectedItem();
+            loadSubjects(selectedGrade != null ? selectedGrade.gradeId : -1);
+        });
         
         btnAnalyze = new JButton("Analyze");
         btnAnalyze.addActionListener(e -> analyzePerformance());
@@ -83,17 +104,22 @@ public class AcademicPerformance extends JPanel {
 
     private void loadGrades() {
         try {
-            String query = "SELECT DISTINCT g.grade_name FROM grade g ";
+            String query = "SELECT DISTINCT g.grade_id, g.grade_name, g.section FROM grade g ";
             if (UserSession.get() != null && UserSession.get().isTeacher()) {
                 query += "JOIN teacher_class tc ON g.grade_id = tc.grade_id " +
                          "WHERE tc.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
             }
-            query += "ORDER BY g.grade_name";
+            query += "ORDER BY g.grade_name, g.section";
 
             ResultSet rs = MySQL.executeSearch(query);
             
             while (rs.next()) {
-                cmbGrade.addItem(rs.getString("grade_name"));
+                String label = rs.getString("grade_name");
+                String section = rs.getString("section");
+                if (section != null && !section.isEmpty()) {
+                    label += " - " + section;
+                }
+                cmbGrade.addItem(new GradeOption(rs.getInt("grade_id"), label));
             }
             
             rs.close();
@@ -103,12 +129,18 @@ public class AcademicPerformance extends JPanel {
         }
     }
 
-    private void loadSubjects() {
+    private void loadSubjects(int gradeId) {
         try {
+            cmbSubject.removeAllItems();
             String query = "SELECT DISTINCT s.subject_name FROM subject s ";
             if (UserSession.get() != null && UserSession.get().isTeacher()) {
                 query += "JOIN teacher_subject ts ON s.subject_id = ts.subject_id " +
                          "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
+                if (gradeId > 0) {
+                    query += "AND ts.grade_id = " + gradeId + " ";
+                }
+            } else if (gradeId > 0) {
+                query += "WHERE s.grade_id = " + gradeId + " ";
             }
             query += "ORDER BY s.subject_name";
 
@@ -126,67 +158,46 @@ public class AcademicPerformance extends JPanel {
     }
 
     private void loadPerformanceData() {
-        try {
-            tableModel.setRowCount(0);
-            
-            String query = "SELECT r.student_id, s.first_name, s.last_name, sub.subject_name, e.exam_name, " +
-                          "r.marks_obtained, r.grade_letter " +
-                          "FROM result r " +
-                          "JOIN student s ON r.student_id = s.student_id " +
-                          "JOIN exam e ON r.exam_id = e.exam_id " +
-                          "JOIN subject sub ON e.subject_id = sub.subject_id ";
-            if (UserSession.get() != null && UserSession.get().isTeacher()) {
-                query += "JOIN teacher_subject ts ON e.subject_id = ts.subject_id AND e.grade_id = ts.grade_id " +
-                         "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
-            }
-            query += "ORDER BY r.marks_obtained DESC " +
-                     "LIMIT 50";
-
-            ResultSet rs = MySQL.executeSearch(query);
-            
-            while (rs.next()) {
-                String studentId = rs.getString("student_id");
-                String studentName = rs.getString("first_name") + " " + rs.getString("last_name");
-                String subject = rs.getString("subject_name");
-                String exam = rs.getString("exam_name");
-                double marks = rs.getDouble("marks_obtained");
-                String grade = rs.getString("grade_letter");
-                
-                tableModel.addRow(new Object[]{studentId, studentName, subject, exam, marks, grade});
-            }
-            
-            rs.close();
-            
-        } catch (Exception e) {
-            JOptionIcon.showErrorDialog(this, "Error loading performance data: " + e.getMessage());
-        }
+        applyFilters(false);
     }
 
     private void analyzePerformance() {
-        String grade = (String) cmbGrade.getSelectedItem();
+        applyFilters(true);
+    }
+
+    /**
+     * Apply the selected grade section and subject to the report. The initial
+     * load uses the same filters as the Analyze button instead of ignoring them.
+     */
+    private void applyFilters(boolean showEmptyMessage) {
+        GradeOption grade = (GradeOption) cmbGrade.getSelectedItem();
         String subject = (String) cmbSubject.getSelectedItem();
-        
-        if (grade == null || subject == null) {
-            JOptionIcon.showWarningDialog(this, "Please select both grade and subject.");
-            return;
-        }
-        
+
         try {
             tableModel.setRowCount(0);
-            
+
             String query = "SELECT r.student_id, s.first_name, s.last_name, sub.subject_name, e.exam_name, " +
                           "r.marks_obtained, r.grade_letter " +
                           "FROM result r " +
                           "JOIN student s ON r.student_id = s.student_id " +
                           "JOIN exam e ON r.exam_id = e.exam_id " +
                           "JOIN subject sub ON e.subject_id = sub.subject_id " +
-                          "JOIN grade g ON e.grade_id = g.grade_id " +
-                          "WHERE g.grade_name = '" + grade + "' AND sub.subject_name = '" + subject + "' " +
-                          "ORDER BY r.marks_obtained DESC " +
-                          "LIMIT 50";
-            
+                          "WHERE 1=1 ";
+            if (grade != null) {
+                query += "AND e.grade_id = " + grade.gradeId + " ";
+            }
+            if (subject != null && !subject.isEmpty()) {
+                query += "AND sub.subject_name = '" + subject + "' ";
+            }
+            if (UserSession.get() != null && UserSession.get().isTeacher()) {
+                query += "AND EXISTS (SELECT 1 FROM teacher_subject ts "
+                        + "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' "
+                        + "AND ts.subject_id = e.subject_id AND ts.grade_id = e.grade_id) ";
+            }
+            query += "ORDER BY r.marks_obtained DESC LIMIT 50";
+
             ResultSet rs = MySQL.executeSearch(query);
-            
+
             boolean hasData = false;
             while (rs.next()) {
                 hasData = true;
@@ -202,8 +213,10 @@ public class AcademicPerformance extends JPanel {
             
             rs.close();
             
-            if (!hasData) {
-                JOptionIcon.showInfoDialog(this, "No performance records found for " + grade + " - " + subject);
+            if (!hasData && showEmptyMessage) {
+                String gradeLabel = grade != null ? grade.label : "All grades";
+                JOptionIcon.showInfoDialog(this, "No performance records found for " + gradeLabel
+                        + (subject != null ? " - " + subject : ""));
             }
             
         } catch (Exception e) {

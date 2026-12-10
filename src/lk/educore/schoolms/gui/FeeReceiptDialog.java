@@ -164,7 +164,7 @@ public class FeeReceiptDialog extends JDialog {
     private void loadReceiptDetails() {
         try {
             ResultSet rs = MySQL.executeSearch("SELECT f.receipt_no, f.student_id, s.first_name, s.last_name, ft.fee_type_name, " +
-                          "f.amount, f.due_date, f.paid_date " +
+                          "f.amount, f.due_date, f.paid_date, f.payment_method " +
                           "FROM fee f " +
                           "JOIN student s ON f.student_id = s.student_id " +
                           "JOIN fee_type ft ON f.fee_type_id = ft.fee_type_id " +
@@ -180,7 +180,8 @@ public class FeeReceiptDialog extends JDialog {
                 lblAmount.setText(df.format(rs.getDouble("amount")));
                 lblDueDate.setText(rs.getString("due_date"));
                 lblPaidDate.setText(rs.getString("paid_date"));
-                lblPaymentMethod.setText("Cash"); // Only cash payments
+                String paymentMethod = rs.getString("payment_method");
+                lblPaymentMethod.setText(paymentMethod != null ? paymentMethod : "Cash");
             }
             
             rs.close();
@@ -198,9 +199,6 @@ public class FeeReceiptDialog extends JDialog {
 
             if (jasperFile.exists() || jrxmlFile.exists()) {
                 try {
-                    // Get database connection
-                    Connection conn = MySQL.getConnection();
-
                     // Create parameters for JasperReports
                     Map<String, Object> parameters = new HashMap<>();
                     parameters.put("fee_id", feeId);
@@ -212,7 +210,10 @@ public class FeeReceiptDialog extends JDialog {
                         jasperReport = JasperCompileManager.compileReport(jrxmlFile.getAbsolutePath());
                     }
 
-                    JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, conn);
+                    JasperPrint jasperPrint;
+                    try (Connection conn = MySQL.openConnection()) {
+                        jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, conn);
+                    }
 
                     // Display report in viewer
                     JFrame viewerFrame = new JFrame("Fee Receipt");
@@ -222,7 +223,6 @@ public class FeeReceiptDialog extends JDialog {
                     viewerFrame.setLocationRelativeTo(this);
                     viewerFrame.setVisible(true);
 
-                    conn.close();
                     return;
 
                 } catch (Exception e) {
@@ -235,7 +235,7 @@ public class FeeReceiptDialog extends JDialog {
 
             // Fallback to simple printable receipt dialog
             ResultSet rs = MySQL.executeSearch("SELECT f.receipt_no, f.student_id, s.first_name, s.last_name, ft.fee_type_name, " +
-                          "f.amount, f.due_date, f.paid_date " +
+                          "f.amount, f.due_date, f.paid_date, f.payment_method " +
                           "FROM fee f " +
                           "JOIN student s ON f.student_id = s.student_id " +
                           "JOIN fee_type ft ON f.fee_type_id = ft.fee_type_id " +
@@ -256,7 +256,10 @@ public class FeeReceiptDialog extends JDialog {
             String amount = df.format(rs.getDouble("amount"));
             String dueDate = rs.getString("due_date");
             String paidDate = rs.getString("paid_date");
-            String paymentMethod = "Cash"; // Only cash payments
+            String paymentMethod = rs.getString("payment_method");
+            if (paymentMethod == null || paymentMethod.isEmpty()) {
+                paymentMethod = "Cash";
+            }
 
             rs.close();
 
@@ -347,7 +350,7 @@ public class FeeReceiptDialog extends JDialog {
         gbc.gridy = 10;
         receiptPanel.add(new JLabel("Payment Method:"), gbc);
         gbc.gridx = 1;
-        receiptPanel.add(new JLabel("Cash"), gbc);
+        receiptPanel.add(new JLabel(paymentMethod), gbc);
         
         // Separator
         gbc.gridx = 0;

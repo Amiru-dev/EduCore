@@ -325,7 +325,7 @@ public class DashboardPanel extends JPanel {
                     + "WHERE status = 'Paid' "
                     + "  AND paid_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')");
             if (feeRs.next()) {
-                lblFeeCollection.setText(formatNumber(feeRs.getDouble(1)));
+                lblFeeCollection.setText("Rs." + formatNumber(feeRs.getDouble(1)));
             }
 
         } catch (Exception e) {
@@ -457,13 +457,10 @@ public class DashboardPanel extends JPanel {
         }
 
         if (!hasData) {
-            // Fallback sample data
-            String[] names = {"Teacher", "Principal", "Office Staff", "Support Staff"};
-            int[] counts = {8, 1, 3, 2};
-            for(int i=0; i<4; i++) {
-                chart.addData(new ModelPieChart(names[i], counts[i], palette[i]));
-                legendPanel.add(createLegendItem(names[i], counts[i], palette[i]));
-            }
+            chartHolder1.add(createEmptyChartLabel(), BorderLayout.CENTER);
+            chartHolder1.revalidate();
+            chartHolder1.repaint();
+            return;
         }
 
         // Use a JScrollPane for the legend in case there are many types
@@ -524,13 +521,10 @@ public class DashboardPanel extends JPanel {
         }
 
         if (!hasData) {
-            // Fallback sample data
-            chart.addData(new ModelPieChart("Paid", 52, new Color(76, 175, 80)));
-            legendPanel.add(createLegendItem("Paid", 52, new Color(76, 175, 80)));
-            chart.addData(new ModelPieChart("Pending", 24, new Color(33, 150, 243)));
-            legendPanel.add(createLegendItem("Pending", 24, new Color(33, 150, 243)));
-            chart.addData(new ModelPieChart("Overdue", 24, new Color(244, 67, 54)));
-            legendPanel.add(createLegendItem("Overdue", 24, new Color(244, 67, 54)));
+            chartHolder2.add(createEmptyChartLabel(), BorderLayout.CENTER);
+            chartHolder2.revalidate();
+            chartHolder2.repaint();
+            return;
         }
 
         chartHolder2.add(chart, BorderLayout.CENTER);
@@ -586,13 +580,10 @@ public class DashboardPanel extends JPanel {
         }
 
         if (!hasData) {
-            // Fallback sample data
-            chart.addData(new ModelPieChart("Present", 85, new Color(76, 175, 80)));
-            legendPanel.add(createLegendItem("Present", 85, new Color(76, 175, 80)));
-            chart.addData(new ModelPieChart("Absent", 10, new Color(244, 67, 54)));
-            legendPanel.add(createLegendItem("Absent", 10, new Color(244, 67, 54)));
-            chart.addData(new ModelPieChart("Late", 5, new Color(255, 152, 0)));
-            legendPanel.add(createLegendItem("Late", 5, new Color(255, 152, 0)));
+            chartHolder1.add(createEmptyChartLabel(), BorderLayout.CENTER);
+            chartHolder1.revalidate();
+            chartHolder1.repaint();
+            return;
         }
 
         chartHolder1.add(chart, BorderLayout.CENTER);
@@ -654,13 +645,10 @@ public class DashboardPanel extends JPanel {
         }
 
         if (!hasData) {
-            // Fallback sample data
-            String[] names = {"Mathematics", "Science", "English", "History"};
-            int[] counts = {3, 2, 2, 1};
-            for (int i = 0; i < 4; i++) {
-                chart.addData(new ModelPieChart(names[i], counts[i], palette[i]));
-                legendPanel.add(createLegendItem(names[i], counts[i], palette[i]));
-            }
+            chartHolder2.add(createEmptyChartLabel(), BorderLayout.CENTER);
+            chartHolder2.revalidate();
+            chartHolder2.repaint();
+            return;
         }
 
         // Use a JScrollPane for the legend in case there are many subjects
@@ -679,6 +667,13 @@ public class DashboardPanel extends JPanel {
     // ================================================================
     //  SHARED HELPERS
     // ================================================================
+
+    private JLabel createEmptyChartLabel() {
+        JLabel label = new JLabel("No data available", SwingConstants.CENTER);
+        label.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        label.setForeground(new Color(130, 130, 130));
+        return label;
+    }
 
     /**
      * Create a single row for the chart legend containing a color box and label.

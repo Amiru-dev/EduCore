@@ -837,51 +837,82 @@ public class LibraryManagement extends JPanel {
 
         if (!confirmed[0]) return;
 
-        try {
-            String selectedBook = (String) cmbBook.getSelectedItem();
-            int bookId = Integer.parseInt(selectedBook.split("\\|")[0].trim());
-            String studentId = txtStudentId.getText().trim().replace("'", "''");
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            String issueDate = sdf.format(issueDateChooser.getDate());
-            String dueDate = sdf.format(dueDateChooser.getDate());
-            String remarks = txtRemarks.getText().trim().replace("'", "''");
+        try (Connection conn = MySQL.openConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                String selectedBook = (String) cmbBook.getSelectedItem();
+                int bookId = Integer.parseInt(selectedBook.split("\\|")[0].trim());
+                String studentId = txtStudentId.getText().trim().replace("'", "''");
+                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+                String issueDate = sdf.format(issueDateChooser.getDate());
+                String dueDate = sdf.format(dueDateChooser.getDate());
+                String remarks = txtRemarks.getText().trim().replace("'", "''");
 
-            // Validate student exists
-            ResultSet rsStudent = MySQL.executeSearch("SELECT student_id FROM student WHERE student_id='" + studentId + "'");
-            if (!rsStudent.next()) {
-                JOptionIcon.showErrorDialog(this, "Student ID '" + studentId + "' not found in the system.");
-                rsStudent.close();
-                return;
-            }
-            rsStudent.close();
+                try (Statement st = conn.createStatement()) {
+                    // Validate student exists
+                    try (ResultSet rsStudent = st.executeQuery(
+                            "SELECT student_id FROM student WHERE student_id='" + studentId + "'")) {
+                        if (!rsStudent.next()) {
+                            conn.rollback();
+                            JOptionIcon.showErrorDialog(this, "Student ID '" + studentId + "' not found in the system.");
+                            return;
+                        }
+                    }
 
-            // Check if student already has this book issued
-            ResultSet rsDup = MySQL.executeSearch(
-                "SELECT issue_id FROM book_issue WHERE book_id=" + bookId + " AND student_id='" + studentId + "' AND status='Issued'"
-            );
-            if (rsDup.next()) {
-                JOptionIcon.showWarningDialog(this, "This student already has this book issued and not yet returned.");
-                rsDup.close();
-                return;
-            }
-            rsDup.close();
+                    // Check if student already has this book issued
+                    try (ResultSet rsDup = st.executeQuery(
+                            "SELECT issue_id FROM book_issue WHERE book_id=" + bookId
+                            + " AND student_id='" + studentId + "' AND status <> 'Returned'")) {
+                        if (rsDup.next()) {
+                            conn.rollback();
+                            JOptionIcon.showWarningDialog(this, "This student already has this book issued and not yet returned.");
+                            return;
+                        }
+                    }
 
-            // Insert issue record
-            String remarkVal = remarks.isEmpty() ? "NULL" : "'" + remarks + "'";
-            String sql = "INSERT INTO book_issue (book_id, student_id, issue_date, due_date, status, remarks) VALUES ("
-                + bookId + ", '" + studentId + "', '" + issueDate + "', '" + dueDate + "', 'Issued', " + remarkVal + ")";
+                    // Lock the book row so concurrent issues cannot oversell stock.
+                    int availableQty;
+                    try (ResultSet rsBook = st.executeQuery(
+                            "SELECT available_qty FROM book WHERE book_id=" + bookId + " FOR UPDATE")) {
+                        if (!rsBook.next()) {
+                            conn.rollback();
+                            JOptionIcon.showErrorDialog(this, "The selected book no longer exists.");
+                            return;
+                        }
+                        availableQty = rsBook.getInt("available_qty");
+                    }
+                    if (availableQty <= 0) {
+                        conn.rollback();
+                        JOptionIcon.showWarningDialog(this, "The selected book is no longer available for issue.");
+                        return;
+                    }
 
-            if (MySQL.executeIUD(sql) > 0) {
-                // Decrease available quantity
-                MySQL.executeIUD("UPDATE book SET available_qty = available_qty - 1 WHERE book_id=" + bookId);
+                    // Insert issue record
+                    String remarkVal = remarks.isEmpty() ? "NULL" : "'" + remarks + "'";
+                    String sql = "INSERT INTO book_issue (book_id, student_id, issue_date, due_date, status, remarks) VALUES ("
+                        + bookId + ", '" + studentId + "', '" + issueDate + "', '" + dueDate + "', 'Issued', " + remarkVal + ")";
+
+                    int inserted = st.executeUpdate(sql);
+                    int stockUpdated = st.executeUpdate(
+                        "UPDATE book SET available_qty = available_qty - 1 WHERE book_id=" + bookId + " AND available_qty > 0");
+
+                    if (inserted == 0 || stockUpdated == 0) {
+                        conn.rollback();
+                        JOptionIcon.showErrorDialog(this, "Failed to issue book. Please try again.");
+                        return;
+                    }
+                }
+
+                conn.commit();
                 loadIssueData();
                 loadBookData();
                 loadInventoryData();
                 JOptionIcon.showSuccessDialog(this, "Book issued successfully!");
-            } else {
-                JOptionIcon.showErrorDialog(this, "Failed to issue book.");
-            }
 
+            } catch (Exception ex) {
+                conn.rollback();
+                throw ex;
+            }
         } catch (Exception ex) {
             JOptionIcon.showErrorDialog(this, "Error issuing book: " + ex.getMessage());
         }
@@ -907,7 +938,6 @@ public class LibraryManagement extends JPanel {
 
         // Calculate fine if overdue
         double fine = 0;
-        String todayStr = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
         try {
             SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
             Date dueDate = sdf.parse(dueDateStr);
@@ -974,37 +1004,75 @@ public class LibraryManagement extends JPanel {
 
         if (!confirmed[0]) return;
 
-        try {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-            String returnDate = sdf.format(returnDateChooser.getDate());
-            double actualFine = Double.parseDouble(txtFine.getText().trim().isEmpty() ? "0" : txtFine.getText().trim());
-            String remarks = txtRemarks.getText().trim().replace("'", "''");
-            String remarksVal = remarks.isEmpty() ? "NULL" : "'" + remarks + "'";
+        try (Connection conn = MySQL.openConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+                String returnDate = sdf.format(returnDateChooser.getDate());
 
-            // Get book_id from issue record
-            ResultSet rs = MySQL.executeSearch("SELECT book_id FROM book_issue WHERE issue_id=" + issueId);
-            if (!rs.next()) { rs.close(); JOptionIcon.showErrorDialog(this, "Issue record not found."); return; }
-            int bookId = rs.getInt("book_id");
-            rs.close();
+                double actualFine;
+                try {
+                    String fineText = txtFine.getText().trim();
+                    actualFine = fineText.isEmpty() ? 0 : Double.parseDouble(fineText);
+                } catch (NumberFormatException nfe) {
+                    conn.rollback();
+                    JOptionIcon.showErrorDialog(this, "Invalid fine amount.");
+                    return;
+                }
+                if (actualFine < 0) {
+                    conn.rollback();
+                    JOptionIcon.showErrorDialog(this, "Fine cannot be negative.");
+                    return;
+                }
 
-            // Update issue record
-            String sql = "UPDATE book_issue SET return_date='" + returnDate + "', fine=" + actualFine
-                + ", status='Returned', remarks=" + remarksVal + " WHERE issue_id=" + issueId;
+                String remarks = txtRemarks.getText().trim().replace("'", "''");
+                String remarksVal = remarks.isEmpty() ? "NULL" : "'" + remarks + "'";
 
-            if (MySQL.executeIUD(sql) > 0) {
-                // Increase available quantity
-                MySQL.executeIUD("UPDATE book SET available_qty = available_qty + 1 WHERE book_id=" + bookId);
+                try (Statement st = conn.createStatement()) {
+                    int bookId;
+                    try (ResultSet rs = st.executeQuery(
+                            "SELECT book_id, status FROM book_issue WHERE issue_id=" + issueId + " FOR UPDATE")) {
+                        if (!rs.next()) {
+                            conn.rollback();
+                            JOptionIcon.showErrorDialog(this, "Issue record not found.");
+                            return;
+                        }
+                        if ("Returned".equalsIgnoreCase(rs.getString("status"))) {
+                            conn.rollback();
+                            JOptionIcon.showWarningDialog(this, "This book has already been returned.");
+                            return;
+                        }
+                        bookId = rs.getInt("book_id");
+                    }
+
+                    // Update issue record only once; a double-click cannot return twice.
+                    String sql = "UPDATE book_issue SET return_date='" + returnDate + "', fine=" + actualFine
+                        + ", status='Returned', remarks=" + remarksVal + " WHERE issue_id=" + issueId
+                        + " AND status <> 'Returned'";
+                    int issueUpdated = st.executeUpdate(sql);
+
+                    // Restore stock without allowing it to exceed the total quantity.
+                    int stockUpdated = st.executeUpdate(
+                        "UPDATE book SET available_qty = LEAST(quantity, available_qty + 1) WHERE book_id=" + bookId);
+
+                    if (issueUpdated == 0 || stockUpdated == 0) {
+                        conn.rollback();
+                        JOptionIcon.showErrorDialog(this, "Failed to process return.");
+                        return;
+                    }
+                }
+
+                conn.commit();
                 loadIssueData();
                 loadBookData();
                 loadInventoryData();
                 String fineMsg = actualFine > 0 ? "\nFine charged: LKR " + String.format("%.2f", actualFine) : "";
                 JOptionIcon.showSuccessDialog(this, "Book returned successfully!" + fineMsg);
-            } else {
-                JOptionIcon.showErrorDialog(this, "Failed to process return.");
-            }
 
-        } catch (NumberFormatException nfe) {
-            JOptionIcon.showErrorDialog(this, "Invalid fine amount.");
+            } catch (Exception ex) {
+                conn.rollback();
+                throw ex;
+            }
         } catch (Exception ex) {
             JOptionIcon.showErrorDialog(this, "Error returning book: " + ex.getMessage());
         }
@@ -1018,6 +1086,7 @@ public class LibraryManagement extends JPanel {
                 "WHERE status='Issued' AND due_date < '" + todayStr + "'"
             );
             loadIssueData();
+            loadInventoryData();
             JOptionIcon.showSuccessDialog(this, rows + " record(s) marked as Overdue.");
         } catch (Exception ex) {
             JOptionIcon.showErrorDialog(this, "Error updating overdue status: " + ex.getMessage());

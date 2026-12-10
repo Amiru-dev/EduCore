@@ -289,13 +289,77 @@ public class FinanceManagement extends JPanel {
         formPanel.add(noteLabel, gbc);
 
         // Buttons
-        boolean[] confirmed = {false};
         JButton btnSave = new JButton("Save");
         JButton btnCancel = new JButton("Cancel");
 
         btnSave.addActionListener(ev -> {
-            confirmed[0] = true;
-            dialog.dispose();
+            String description = txtDescription.getText().trim();
+            String type = (String) cmbType.getSelectedItem();
+            String category = txtCategory.getText().trim();
+            String amountStr = txtAmount.getText().trim();
+            String refNo = txtRefNo.getText().trim();
+            Date date = dateChooser.getDate();
+
+            // Validate while the dialog is still open so the user's input is kept.
+            if (description.isEmpty()) {
+                JOptionIcon.showWarningDialog(dialog, "Description is required.");
+                return;
+            }
+            if (amountStr.isEmpty()) {
+                JOptionIcon.showWarningDialog(dialog, "Amount is required.");
+                return;
+            }
+            double amount;
+            try {
+                amount = Double.parseDouble(amountStr);
+                if (amount <= 0) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException ex) {
+                JOptionIcon.showWarningDialog(dialog, "Please enter a valid positive amount.");
+                return;
+            }
+            if (date == null) {
+                JOptionIcon.showWarningDialog(dialog, "Transaction date is required.");
+                return;
+            }
+
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            String dateStr = sdf.format(date);
+
+            try {
+                ResultSet rs = MySQL.executeSearch(
+                        "SELECT transaction_type_id FROM transaction_type WHERE type_name = '" + type + "'"
+                );
+                if (!rs.next()) {
+                    JOptionIcon.showErrorDialog(dialog, "Transaction type not found.");
+                    rs.close();
+                    return;
+                }
+                int typeId = rs.getInt("transaction_type_id");
+                rs.close();
+
+                String categoryVal = category.isEmpty() ? "NULL" : "'" + category.replace("'", "''") + "'";
+                String refNoVal = refNo.isEmpty() ? "NULL" : "'" + refNo.replace("'", "''") + "'";
+
+                String sql = "INSERT INTO finance (description, amount, transaction_type_id, transaction_date, category, reference_no) VALUES ('"
+                        + description.replace("'", "''") + "', " + amount + ", " + typeId + ", '" + dateStr + "', "
+                        + categoryVal + ", " + refNoVal + ")";
+
+                int rows = MySQL.executeIUD(sql);
+
+                if (rows > 0) {
+                    loadFinanceData();
+                    loadFinanceChart();
+                    JOptionIcon.showSuccessDialog(dialog, "Transaction added successfully!");
+                    dialog.dispose();
+                } else {
+                    JOptionIcon.showErrorDialog(dialog, "Failed to add transaction.");
+                }
+
+            } catch (Exception ex) {
+                JOptionIcon.showErrorDialog(dialog, "Error adding transaction: " + ex.getMessage());
+            }
         });
         btnCancel.addActionListener(ev -> dialog.dispose());
 
@@ -310,78 +374,6 @@ public class FinanceManagement extends JPanel {
         dialog.setMinimumSize(new Dimension(380, dialog.getHeight()));
         dialog.setLocationRelativeTo(parentFrame);
         dialog.setVisible(true);
-
-        // Process after dialog closes
-        if (!confirmed[0]) {
-            return;
-        }
-
-        String description = txtDescription.getText().trim();
-        String type = (String) cmbType.getSelectedItem();
-        String category = txtCategory.getText().trim();
-        String amountStr = txtAmount.getText().trim();
-        String refNo = txtRefNo.getText().trim();
-        Date date = dateChooser.getDate();
-
-        // Validation
-        if (description.isEmpty()) {
-            JOptionIcon.showWarningDialog(this, "Description is required.");
-            return;
-        }
-        if (amountStr.isEmpty()) {
-            JOptionIcon.showWarningDialog(this, "Amount is required.");
-            return;
-        }
-        double amount;
-        try {
-            amount = Double.parseDouble(amountStr);
-            if (amount <= 0) {
-                throw new NumberFormatException();
-            }
-        } catch (NumberFormatException ex) {
-            JOptionIcon.showWarningDialog(this, "Please enter a valid positive amount.");
-            return;
-        }
-        if (date == null) {
-            JOptionIcon.showWarningDialog(this, "Transaction date is required.");
-            return;
-        }
-
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-        String dateStr = sdf.format(date);
-
-        try {
-            ResultSet rs = MySQL.executeSearch(
-                    "SELECT transaction_type_id FROM transaction_type WHERE type_name = '" + type + "'"
-            );
-            if (!rs.next()) {
-                JOptionIcon.showErrorDialog(this, "Transaction type not found.");
-                rs.close();
-                return;
-            }
-            int typeId = rs.getInt("transaction_type_id");
-            rs.close();
-
-            String categoryVal = category.isEmpty() ? "NULL" : "'" + category.replace("'", "''") + "'";
-            String refNoVal = refNo.isEmpty() ? "NULL" : "'" + refNo.replace("'", "''") + "'";
-
-            String sql = "INSERT INTO finance (description, amount, transaction_type_id, transaction_date, category, reference_no) VALUES ('"
-                    + description.replace("'", "''") + "', " + amount + ", " + typeId + ", '" + dateStr + "', "
-                    + categoryVal + ", " + refNoVal + ")";
-
-            int rows = MySQL.executeIUD(sql);
-
-            if (rows > 0) {
-                loadFinanceData();
-                loadFinanceChart();
-                JOptionIcon.showSuccessDialog(this, "Transaction added successfully!");
-            } else {
-                JOptionIcon.showErrorDialog(this, "Failed to add transaction.");
-            }
-
-        } catch (Exception ex) {
-            JOptionIcon.showErrorDialog(this, "Error adding transaction: " + ex.getMessage());
-        }
     }
 
     private void viewSummary() {

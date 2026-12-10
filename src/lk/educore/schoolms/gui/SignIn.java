@@ -62,7 +62,7 @@ public class SignIn extends javax.swing.JFrame {
         File newFolder = new File(folderPath);
 
         if (newFolder.exists()) {
-            String fileName = "EduCore-Log-" + new SimpleDateFormat("yyyy-MM-dd_hh-mm-ss").format(new Date());
+            String fileName = "EduCore-Log-" + new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date());
             if (handler == null) {
                 try {
                     SignIn.handler = new FileHandler(folderPath + "/" + fileName + ".txt");

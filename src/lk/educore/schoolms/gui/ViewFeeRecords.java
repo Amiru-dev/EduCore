@@ -41,7 +41,7 @@ public class ViewFeeRecords extends JPanel {
 
         // Table
         tableModel = new DefaultTableModel(
-            new Object[]{"Receipt No", "Student ID", "Student Name", "Fee Type", "Amount", "Paid Date"}, 0
+            new Object[]{"Receipt No", "Student ID", "Student Name", "Fee Type", "Amount", "Due Date", "Paid Date", "Status", "Payment Method"}, 0
         ) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -116,36 +116,7 @@ public class ViewFeeRecords extends JPanel {
     }
 
     public void loadFeeRecords() {
-        try {
-            tableModel.setRowCount(0);
-            
-            ResultSet rs = MySQL.executeSearch("SELECT f.receipt_no, f.student_id, s.first_name, s.last_name, ft.fee_type_name, " +
-                          "f.amount, f.paid_date " +
-                          "FROM fee f " +
-                          "JOIN student s ON f.student_id = s.student_id " +
-                          "JOIN fee_type ft ON f.fee_type_id = ft.fee_type_id " +
-                          "WHERE f.status = 'Paid' " +
-                          "ORDER BY f.paid_date DESC");
-            
-            DecimalFormat df = new DecimalFormat("'Rs.' #,##0.00");
-            
-            while (rs.next()) {
-                String receiptNo = rs.getString("receipt_no");
-                String studentId = rs.getString("student_id");
-                String studentName = rs.getString("first_name") + " " + rs.getString("last_name");
-                String feeType = rs.getString("fee_type_name");
-                double amount = rs.getDouble("amount");
-                String paidDate = rs.getString("paid_date");
-                
-                tableModel.addRow(new Object[]{receiptNo, studentId, studentName, feeType, 
-                                           df.format(amount), paidDate});
-            }
-            
-            rs.close();
-            
-        } catch (Exception e) {
-            JOptionIcon.showErrorDialog(this, "Error loading fee records: " + e.getMessage());
-        }
+        searchRecords();
     }
 
     private void searchRecords() {
@@ -158,11 +129,11 @@ public class ViewFeeRecords extends JPanel {
             
             StringBuilder queryBuilder = new StringBuilder(
                 "SELECT f.receipt_no, f.student_id, s.first_name, s.last_name, ft.fee_type_name, " +
-                "f.amount, f.paid_date " +
+                "f.amount, f.due_date, f.paid_date, f.status, f.payment_method " +
                 "FROM fee f " +
                 "JOIN student s ON f.student_id = s.student_id " +
                 "JOIN fee_type ft ON f.fee_type_id = ft.fee_type_id " +
-                "WHERE f.status = 'Paid' "
+                "WHERE 1=1 "
             );
             
             if (!searchTerm.isEmpty()) {
@@ -183,7 +154,7 @@ public class ViewFeeRecords extends JPanel {
                 queryBuilder.append("AND f.status = '" + statusFilter + "' ");
             }
             
-            queryBuilder.append("ORDER BY f.paid_date DESC");
+            queryBuilder.append("ORDER BY f.due_date DESC, f.fee_id DESC");
             
             ResultSet rs = MySQL.executeSearch(queryBuilder.toString());
             
@@ -195,10 +166,22 @@ public class ViewFeeRecords extends JPanel {
                 String studentName = rs.getString("first_name") + " " + rs.getString("last_name");
                 String feeType = rs.getString("fee_type_name");
                 double amount = rs.getDouble("amount");
+                String dueDate = rs.getString("due_date");
                 String paidDate = rs.getString("paid_date");
+                String status = rs.getString("status");
+                String paymentMethod = rs.getString("payment_method");
                 
-                tableModel.addRow(new Object[]{receiptNo, studentId, studentName, feeType, 
-                                           df.format(amount), paidDate});
+                tableModel.addRow(new Object[]{
+                    receiptNo != null ? receiptNo : "—",
+                    studentId,
+                    studentName,
+                    feeType,
+                    df.format(amount),
+                    dueDate != null ? dueDate : "—",
+                    paidDate != null ? paidDate : "—",
+                    status,
+                    paymentMethod != null && !paymentMethod.isEmpty() ? paymentMethod : "—"
+                });
             }
             
             rs.close();
@@ -230,9 +213,14 @@ public class ViewFeeRecords extends JPanel {
             }
             
             try (PrintWriter writer = new PrintWriter(new FileWriter(fileToSave))) {
-                // Write headers
-                String[] headers = {"Receipt No", "Student ID", "Student Name", "Fee Type", "Amount", "Paid Date", "Payment Method"};
-                writer.println(String.join(",", headers));
+                // Write headers that match the table columns
+                for (int col = 0; col < tableModel.getColumnCount(); col++) {
+                    if (col > 0) {
+                        writer.print(",");
+                    }
+                    writer.print(tableModel.getColumnName(col));
+                }
+                writer.println();
                 
                 // Write data from table
                 for (int row = 0; row < tableModel.getRowCount(); row++) {

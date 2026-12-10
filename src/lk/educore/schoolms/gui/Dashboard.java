@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.URL;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,8 @@ public class Dashboard extends JFrame {
     private ButtonGroup navButtonGroup;
     private JLabel lblUsername;
     private JLabel lblRole;
+    private JLabel lblHeaderTitle;
+    private JLabel lblSidebarLogo;
 
     public Dashboard(String username, String role) {
         this.username = username;
@@ -93,6 +96,7 @@ public class Dashboard extends JFrame {
         logoPanel.setBorder(BorderFactory.createEmptyBorder(20, 0, 20, 0));
 
         JLabel logoLabel = new JLabel("EduCore");
+        lblSidebarLogo = logoLabel;
         try {
             InputStream is = getClass().getResourceAsStream("/lk/educore/schoolms/resources/logo.png");
             if (is != null) {
@@ -172,9 +176,14 @@ public class Dashboard extends JFrame {
         for (int i = 0; i < navItemsList.size(); i++) {
             navButtons[i] = createNavButton(navItemsList.get(i), iconBasesList.get(i));
             final int originalIndex = indexMapping.get(i);
-            navButtons[i].addActionListener(e -> handleNavigation(originalIndex));
+            final String navLabel = navItemsList.get(i);
+            navButtons[i].addActionListener(e -> handleNavigation(originalIndex, navLabel));
             navButtonGroup.add(navButtons[i]);
             navPanel.add(navButtons[i]);
+        }
+
+        if (navButtons.length > 0) {
+            navButtons[0].setSelected(true);
         }
 
         sidebar.add(navPanel, BorderLayout.CENTER);
@@ -251,6 +260,7 @@ public class Dashboard extends JFrame {
         // Title
         JLabel titleLabel = new JLabel("Dashboard");
         titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        lblHeaderTitle = titleLabel;
         header.add(titleLabel, BorderLayout.WEST);
 
         // User info panel
@@ -278,7 +288,12 @@ public class Dashboard extends JFrame {
         return header;
     }
 
-    private void handleNavigation(int index) {
+    private void handleNavigation(int index, String title) {
+        // Update the header so it matches the selected section.
+        if (lblHeaderTitle != null) {
+            lblHeaderTitle.setText(title);
+        }
+
         // Update content panel based on selection
         contentPanel.removeAll();
 
@@ -429,26 +444,56 @@ public class Dashboard extends JFrame {
                     return;
                 }
 
-                File targetFile = new File("src/lk/educore/schoolms/resources/logo.png");
-
-                if (!targetFile.getParentFile().exists()) {
-                    targetFile.getParentFile().mkdirs();
-                }
-
-                // Copy file
-                try (InputStream in = new FileInputStream(selectedFile); OutputStream out = new FileOutputStream(targetFile)) {
-                    byte[] buffer = new byte[1024];
-                    int length;
-                    while ((length = in.read(buffer)) > 0) {
-                        out.write(buffer, 0, length);
+                File sourceFile = new File("src/lk/educore/schoolms/resources/logo.png");
+                File runtimeFile = null;
+                URL logoUrl = getClass().getResource("/lk/educore/schoolms/resources/logo.png");
+                if (logoUrl != null && "file".equalsIgnoreCase(logoUrl.getProtocol())) {
+                    try {
+                        runtimeFile = new File(logoUrl.toURI());
+                    } catch (Exception ex) {
+                        SignIn.getLoggerObject().log(Level.WARNING, "Could not resolve runtime logo path", ex);
                     }
-                    JOptionIcon.showSuccessDialog(this, "Logo image replaced successfully!");
-                } catch (IOException ex) {
-                    JOptionIcon.showErrorDialog(this, "Error replacing image: " + ex.getMessage());
                 }
+
+                if (!sourceFile.getParentFile().exists()) {
+                    sourceFile.getParentFile().mkdirs();
+                }
+
+                // Copy to the source tree so the change survives a rebuild, and
+                // to the runtime classpath so the new logo is visible now.
+                try (InputStream in = new FileInputStream(selectedFile)) {
+                    byte[] logoBytes = in.readAllBytes();
+                    try (OutputStream out = new FileOutputStream(sourceFile)) {
+                        out.write(logoBytes);
+                    }
+                    if (runtimeFile != null
+                            && !runtimeFile.getCanonicalFile().equals(sourceFile.getCanonicalFile())) {
+                        runtimeFile.getParentFile().mkdirs();
+                        try (OutputStream out = new FileOutputStream(runtimeFile)) {
+                            out.write(logoBytes);
+                        }
+                    }
+                }
+
+                refreshLogo(runtimeFile != null ? runtimeFile : sourceFile);
+                JOptionIcon.showSuccessDialog(this, "Logo image replaced successfully!");
             }
         } catch (Exception e) {
             JOptionIcon.showErrorDialog(this, "Unexpected error: " + e.getMessage());
+        }
+    }
+
+    private void refreshLogo(File imageFile) {
+        try {
+            ImageIcon icon = new ImageIcon(ImageIO.read(imageFile));
+            if (lblSidebarLogo != null) {
+                Image scaled = icon.getImage().getScaledInstance(35, 35, Image.SCALE_SMOOTH);
+                lblSidebarLogo.setIcon(new ImageIcon(scaled));
+                lblSidebarLogo.setIconTextGap(10);
+            }
+            setIconImage(icon.getImage());
+        } catch (Exception e) {
+            SignIn.getLoggerObject().log(Level.WARNING, "Failed to refresh logo after update", e);
         }
     }
 

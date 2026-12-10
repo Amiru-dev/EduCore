@@ -257,14 +257,15 @@ public class TeacherDialog extends JDialog {
                         MySQL.executeIUD("UPDATE user SET password='" + passwordToStore + "', email='" + teacher.getEmail() + "', user_type_id=2 WHERE user_id=" + linkedUserId);
                     } else {
                         String insertUserQuery = "INSERT INTO user (username, password, email, user_type_id, is_active) VALUES ('" + user + "', '" + passwordToStore + "', '" + teacher.getEmail() + "', 2, 1)";
-                        Statement uStmt = MySQL.getConnection().createStatement();
-                        uStmt.executeUpdate(insertUserQuery, Statement.RETURN_GENERATED_KEYS);
-                        ResultSet gKeys = uStmt.getGeneratedKeys();
-                        if (gKeys.next()) {
-                            linkedUserId = gKeys.getInt(1);
+                        try (java.sql.Connection conn = MySQL.openConnection();
+                                Statement uStmt = conn.createStatement()) {
+                            uStmt.executeUpdate(insertUserQuery, Statement.RETURN_GENERATED_KEYS);
+                            try (ResultSet gKeys = uStmt.getGeneratedKeys()) {
+                                if (gKeys.next()) {
+                                    linkedUserId = gKeys.getInt(1);
+                                }
+                            }
                         }
-                        gKeys.close();
-                        uStmt.close();
                     }
                     checkUser.close();
                 }

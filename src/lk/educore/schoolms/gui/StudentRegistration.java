@@ -462,12 +462,10 @@ public class StudentRegistration extends JDialog {
     }
 
     private void generateStudentId() {
-        try {
-            Connection conn = MySQL.getConnection();
-            String query = "SELECT student_id FROM student ORDER BY student_id DESC LIMIT 1";
-            PreparedStatement stmt = conn.prepareStatement(query);
-            ResultSet rs = stmt.executeQuery();
-            
+        try (Connection conn = MySQL.openConnection();
+                PreparedStatement stmt = conn.prepareStatement("SELECT student_id FROM student ORDER BY student_id DESC LIMIT 1");
+                ResultSet rs = stmt.executeQuery()) {
+
             String newId = "STU-0001";
             if (rs.next()) {
                 String lastId = rs.getString("student_id");
@@ -475,14 +473,10 @@ public class StudentRegistration extends JDialog {
                 int lastNumber = Integer.parseInt(parts[1]);
                 newId = String.format("STU-%04d", lastNumber + 1);
             }
-            
-            rs.close();
-            stmt.close();
-            conn.close();
-            
+
             txtStudentId.setText(newId);
-            
-        } catch (SQLException e) {
+
+        } catch (SQLException | NumberFormatException e) {
             JOptionIcon.showErrorDialog(this, "Error generating student ID: " + e.getMessage());
         }
     }
@@ -550,8 +544,12 @@ public class StudentRegistration extends JDialog {
                 DataValidator.isRequired(guardianOccupation, "Guardian Occupation");
             }
 
-            Connection conn = MySQL.getConnection();
+            Connection conn = MySQL.openConnection();
             conn.setAutoCommit(false);
+
+            String temporaryPassword = null;
+            String username = null;
+            int userId = -1;
 
             try {
                 // Insert guardian if not using existing
@@ -599,17 +597,30 @@ public class StudentRegistration extends JDialog {
                 }
                 gradeRs.close();
 
-                // Create user account
-                String username = email;
-                String temporaryPassword = generateRandomPassword();
+                // Create user account. Usernames follow the seed data convention
+                // (email local part) and fall back to the student ID when needed.
+                username = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
+                if (username.trim().isEmpty()) {
+                    username = studentId;
+                }
+                try (PreparedStatement checkUser = conn.prepareStatement(
+                        "SELECT user_id FROM user WHERE username = ?")) {
+                    checkUser.setString(1, username);
+                    try (ResultSet existingUser = checkUser.executeQuery()) {
+                        if (existingUser.next()) {
+                            username = studentId;
+                        }
+                    }
+                }
+
+                temporaryPassword = generateRandomPassword();
                 String hashedPassword = PasswordUtil.hashPassword(temporaryPassword);
-                
+
                 String userQuery = "INSERT INTO user (username, password, email, user_type_id, is_active) VALUES ('" + username + "', '" + hashedPassword + "', '" + email + "', 3, 1)";
                 Statement userStmt = conn.createStatement();
                 userStmt.executeUpdate(userQuery, Statement.RETURN_GENERATED_KEYS);
                 
                 ResultSet userRs = userStmt.getGeneratedKeys();
-                int userId = -1;
                 if (userRs.next()) {
                     userId = userRs.getInt(1);
                 }
@@ -641,6 +652,7 @@ public class StudentRegistration extends JDialog {
                 conn.commit();
 
                 // Send email if requested
+                boolean credentialsSent = false;
                 if (chkSendEmail.isSelected()) {
                     try {
                         if (chkGenerateQR.isSelected()) {
@@ -666,12 +678,25 @@ public class StudentRegistration extends JDialog {
                             
                             SendEmail.sendEmail(student.getEmail(), "Student Registration Confirmation", message);
                         }
+                        credentialsSent = true;
                     } catch (Exception emailEx) {
-                        JOptionIcon.showWarningDialog(this, "Student registered successfully but email failed: " + emailEx.getMessage());
+                        JOptionIcon.showWarningDialog(this, "Student registered successfully, but the email could not be sent: "
+                                + emailEx.getMessage() + "\n\nPlease give the credentials below to the student.");
                     }
                 }
 
-                JOptionIcon.showSuccessDialog(this, "Student registered successfully! Student ID: " + student.getStudentId());
+                if (!credentialsSent) {
+                    JOptionPane.showMessageDialog(this,
+                            "Student registered successfully!\n\n"
+                                    + "Student ID: " + student.getStudentId() + "\n"
+                                    + "Username: " + username + "\n"
+                                    + "Temporary Password: " + temporaryPassword + "\n\n"
+                                    + "Please keep these credentials safe and share them with the student.",
+                            "Registration Complete",
+                            JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    JOptionIcon.showSuccessDialog(this, "Student registered successfully! Student ID: " + student.getStudentId());
+                }
                 dispose();
 
             } catch (SQLException e) {

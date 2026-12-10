@@ -4,6 +4,13 @@ import lk.educore.schoolms.validate.JOptionIcon;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Properties;
 
 /**
  * Settings Dialog
@@ -17,6 +24,11 @@ public class SettingsDialog extends JDialog {
     private JComboBox<String> cmbLanguage;
     private JTextField txtBackupPath;
     private JButton btnSave, btnCancel, btnReset;
+
+    private static final Path SETTINGS_FILE = Paths.get(
+            System.getProperty("user.home"), ".educore", "settings.properties");
+    private static final String DEFAULT_BACKUP_PATH = Paths.get(
+            System.getProperty("user.home"), "EduCoreBackups").toString();
 
     public SettingsDialog(Frame parent) {
         super(parent, "Settings", true);
@@ -123,13 +135,22 @@ public class SettingsDialog extends JDialog {
     }
 
     private void loadSettings() {
-        // Load settings from properties file or database
-        // For now, set defaults
-        chkEmailNotifications.setSelected(true);
-        chkAutoBackup.setSelected(false);
-        cmbTheme.setSelectedItem("Light");
-        cmbLanguage.setSelectedItem("English");
-        txtBackupPath.setText("C:/backup/");
+        Properties properties = new Properties();
+        if (Files.exists(SETTINGS_FILE)) {
+            try (InputStream in = Files.newInputStream(SETTINGS_FILE)) {
+                properties.load(in);
+            } catch (IOException e) {
+                JOptionIcon.showErrorDialog(this, "Could not load settings: " + e.getMessage());
+            }
+        }
+
+        chkEmailNotifications.setSelected(
+                Boolean.parseBoolean(properties.getProperty("emailNotifications", "true")));
+        chkAutoBackup.setSelected(
+                Boolean.parseBoolean(properties.getProperty("autoBackup", "false")));
+        cmbTheme.setSelectedItem(properties.getProperty("theme", "Light"));
+        cmbLanguage.setSelectedItem(properties.getProperty("language", "English"));
+        txtBackupPath.setText(properties.getProperty("backupPath", DEFAULT_BACKUP_PATH));
     }
 
     private void browseBackupPath() {
@@ -143,9 +164,29 @@ public class SettingsDialog extends JDialog {
     }
 
     private void saveSettings() {
-        // Save settings to properties file or database
-        JOptionIcon.showSuccessDialog(this, "Settings saved successfully!");
-        dispose();
+        String backupPath = txtBackupPath.getText().trim();
+        if (backupPath.isEmpty()) {
+            JOptionIcon.showWarningDialog(this, "Backup path is required.");
+            return;
+        }
+
+        Properties properties = new Properties();
+        properties.setProperty("emailNotifications", String.valueOf(chkEmailNotifications.isSelected()));
+        properties.setProperty("autoBackup", String.valueOf(chkAutoBackup.isSelected()));
+        properties.setProperty("theme", String.valueOf(cmbTheme.getSelectedItem()));
+        properties.setProperty("language", String.valueOf(cmbLanguage.getSelectedItem()));
+        properties.setProperty("backupPath", backupPath);
+
+        try {
+            Files.createDirectories(SETTINGS_FILE.getParent());
+            try (OutputStream out = Files.newOutputStream(SETTINGS_FILE)) {
+                properties.store(out, "EduCore application settings");
+            }
+            JOptionIcon.showSuccessDialog(this, "Settings saved successfully!");
+            dispose();
+        } catch (IOException e) {
+            JOptionIcon.showErrorDialog(this, "Could not save settings: " + e.getMessage());
+        }
     }
 
     private void resetSettings() {
@@ -153,7 +194,7 @@ public class SettingsDialog extends JDialog {
         chkAutoBackup.setSelected(false);
         cmbTheme.setSelectedItem("Light");
         cmbLanguage.setSelectedItem("English");
-        txtBackupPath.setText("C:/backup/");
+        txtBackupPath.setText(DEFAULT_BACKUP_PATH);
         JOptionIcon.showInfoDialog(this, "Settings reset to default values.");
     }
 }

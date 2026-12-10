@@ -27,6 +27,51 @@ public class ExamManagement extends JPanel {
     private JComboBox<String> cmbSearchBy;
     private JButton btnAddExam, btnViewResults, btnRefresh, btnPublishResults, btnReport;
     private JTabbedPane tabbedPane;
+    private JComboBox<ExamOption> cmbMarksExam;
+    private JComboBox<ExamOption> cmbResultsExam;
+
+    /**
+     * Exam combo entry that keeps the database ID alongside the display text.
+     * Exam names can contain " - ", so the label must never be parsed.
+     */
+    private static final class ExamOption {
+
+        private final int examId;
+        private final int gradeId;
+        private final double maxMarks;
+        private final String label;
+
+        ExamOption(int examId, int gradeId, double maxMarks, String label) {
+            this.examId = examId;
+            this.gradeId = gradeId;
+            this.maxMarks = maxMarks;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /**
+     * Simple ID-backed combo entry used for grades, subjects and exam types.
+     */
+    private static final class IdOption {
+
+        private final int id;
+        private final String label;
+
+        IdOption(int id, String label) {
+            this.id = id;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
 
     public ExamManagement() {
         initComponents();
@@ -184,7 +229,8 @@ public class ExamManagement extends JPanel {
         JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
         topPanel.add(new JLabel("Select Exam:"));
 
-        JComboBox<String> cmbExam = new JComboBox<>();
+        JComboBox<ExamOption> cmbExam = new JComboBox<>();
+        cmbMarksExam = cmbExam;
         topPanel.add(cmbExam);
 
         JButton btnLoadStudents = new JButton("Load Students");
@@ -224,30 +270,11 @@ public class ExamManagement extends JPanel {
         panel.add(bottomPanel, BorderLayout.SOUTH);
 
         // Load exams into dropdown
-        try {
-            String cmbQuery = "SELECT e.exam_id, e.exam_name, sub.subject_name, g.grade_name " +
-                    "FROM exam e " +
-                    "JOIN subject sub ON e.subject_id = sub.subject_id " +
-                    "JOIN grade g ON e.grade_id = g.grade_id ";
-            if (UserSession.get() != null && UserSession.get().isTeacher()) {
-                cmbQuery += "JOIN teacher_subject ts ON e.subject_id = ts.subject_id AND e.grade_id = ts.grade_id " +
-                            "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
-            }
-            cmbQuery += "ORDER BY e.exam_date DESC";
-
-            ResultSet rs = MySQL.executeSearch(cmbQuery);
-            while (rs.next()) {
-                String examInfo = rs.getString("exam_name") + " - " + rs.getString("subject_name") + " (" + rs.getString("grade_name") + ")";
-                cmbExam.addItem(examInfo);
-            }
-            rs.close();
-        } catch (Exception e) {
-            JOptionIcon.showErrorDialog(this, "Error loading exams: " + e.getMessage());
-        }
+        loadExamOptions(cmbExam, -1);
 
         // Load students when exam is selected
         btnLoadStudents.addActionListener(e -> {
-            String selectedExam = (String) cmbExam.getSelectedItem();
+            ExamOption selectedExam = (ExamOption) cmbExam.getSelectedItem();
             if (selectedExam == null) {
                 JOptionIcon.showWarningDialog(this, "Please select an exam.");
                 return;
@@ -256,23 +283,29 @@ public class ExamManagement extends JPanel {
             try {
                 marksModel.setRowCount(0);
 
-                // Extract exam ID from the selected item
-                String examName = selectedExam.split(" - ")[0];
-                ResultSet examRs = MySQL.executeSearch("SELECT exam_id, grade_id FROM exam WHERE exam_name = '" + examName + "'");
-                if (examRs.next()) {
-                    int examId = examRs.getInt("exam_id");
-                    int gradeId = examRs.getInt("grade_id");
-                    examRs.close();
-
-                    // Load students in the grade
-                    ResultSet studentRs = MySQL.executeSearch("SELECT student_id, first_name, last_name FROM student WHERE grade_id = '" + gradeId + "' AND is_active = 1 ORDER BY first_name, last_name");
-                    while (studentRs.next()) {
-                        String studentId = studentRs.getString("student_id");
-                        String studentName = studentRs.getString("first_name") + " " + studentRs.getString("last_name");
-                        marksModel.addRow(new Object[]{studentId, studentName, "", "", ""});
-                    }
-                    studentRs.close();
+                // Load students in the exam's grade together with any marks
+                // already recorded, so editing does not silently discard them.
+                ResultSet studentRs = MySQL.executeSearch(
+                        "SELECT s.student_id, s.first_name, s.last_name, r.marks_obtained, r.grade_letter, r.remarks "
+                        + "FROM student s "
+                        + "LEFT JOIN result r ON r.student_id = s.student_id AND r.exam_id = '" + selectedExam.examId + "' "
+                        + "WHERE s.grade_id = '" + selectedExam.gradeId + "' AND s.is_active = 1 "
+                        + "ORDER BY s.first_name, s.last_name");
+                while (studentRs.next()) {
+                    String studentId = studentRs.getString("student_id");
+                    String studentName = studentRs.getString("first_name") + " " + studentRs.getString("last_name");
+                    String marks = studentRs.getString("marks_obtained");
+                    String grade = studentRs.getString("grade_letter");
+                    String remarks = studentRs.getString("remarks");
+                    marksModel.addRow(new Object[]{
+                        studentId,
+                        studentName,
+                        marks != null ? marks : "",
+                        grade != null ? grade : "",
+                        remarks != null ? remarks : ""
+                    });
                 }
+                studentRs.close();
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error loading students: " + ex.getMessage());
             }
@@ -280,59 +313,55 @@ public class ExamManagement extends JPanel {
 
         // Save marks
         btnSaveMarks.addActionListener(e -> {
-            String selectedExam = (String) cmbExam.getSelectedItem();
+            ExamOption selectedExam = (ExamOption) cmbExam.getSelectedItem();
             if (selectedExam == null) {
                 JOptionIcon.showWarningDialog(this, "Please select an exam.");
                 return;
             }
 
             try {
-                String examName = selectedExam.split(" - ")[0];
-                ResultSet examRs = MySQL.executeSearch("SELECT exam_id, max_marks FROM exam WHERE exam_name = '" + examName + "'");
-                if (examRs.next()) {
-                    int examId = examRs.getInt("exam_id");
-                    double maxMarks = examRs.getDouble("max_marks");
-                    examRs.close();
+                int examId = selectedExam.examId;
+                double maxMarks = selectedExam.maxMarks;
+                int savedCount = 0;
 
-                    int savedCount = 0;
-                    for (int i = 0; i < marksModel.getRowCount(); i++) {
-                        String studentId = marksModel.getValueAt(i, 0).toString();
-                        String marksStr = marksModel.getValueAt(i, 2).toString();
-                        String remarks = marksModel.getValueAt(i, 4).toString();
+                for (int i = 0; i < marksModel.getRowCount(); i++) {
+                    String studentId = marksModel.getValueAt(i, 0).toString();
+                    String marksStr = String.valueOf(marksModel.getValueAt(i, 2)).trim();
+                    String remarks = marksModel.getValueAt(i, 4) != null
+                            ? marksModel.getValueAt(i, 4).toString().trim() : "";
 
-                        if (!marksStr.isEmpty()) {
-                            try {
-                                double marks = Double.parseDouble(marksStr);
-                                if (marks < 0 || marks > maxMarks) {
-                                    JOptionIcon.showWarningDialog(this, "Marks for " + studentId + " must be between 0 and " + maxMarks);
-                                    return;
-                                }
-
-                                // Calculate grade
-                                String grade = calculateGrade(marks, maxMarks);
-
-                                // Check if result already exists
-                                ResultSet checkRs = MySQL.executeSearch("SELECT result_id FROM result WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'");
-                                if (checkRs.next()) {
-                                    // Update existing result
-                                    String updateQuery = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '" + grade + "', remarks = '" + remarks + "' WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
-                                    MySQL.executeIUD(updateQuery);
-                                } else {
-                                    // Insert new result
-                                    String insertQuery = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks) VALUES ('" + examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '" + remarks + "')";
-                                    MySQL.executeIUD(insertQuery);
-                                }
-                                checkRs.close();
-                                savedCount++;
-                            } catch (NumberFormatException ex) {
-                                JOptionIcon.showWarningDialog(this, "Invalid marks for " + studentId);
+                    if (!marksStr.isEmpty()) {
+                        try {
+                            double marks = Double.parseDouble(marksStr);
+                            if (marks < 0 || marks > maxMarks) {
+                                JOptionIcon.showWarningDialog(this, "Marks for " + studentId + " must be between 0 and " + maxMarks);
                                 return;
                             }
+
+                            // Calculate grade
+                            String grade = calculateGrade(marks, maxMarks);
+
+                            // Check if result already exists
+                            ResultSet checkRs = MySQL.executeSearch("SELECT result_id FROM result WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'");
+                            if (checkRs.next()) {
+                                // Update existing result
+                                String updateQuery = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '" + grade + "', remarks = '" + remarks + "' WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
+                                MySQL.executeIUD(updateQuery);
+                            } else {
+                                // Insert new result
+                                String insertQuery = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks) VALUES ('" + examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '" + remarks + "')";
+                                MySQL.executeIUD(insertQuery);
+                            }
+                            checkRs.close();
+                            savedCount++;
+                        } catch (NumberFormatException ex) {
+                            JOptionIcon.showWarningDialog(this, "Invalid marks for " + studentId);
+                            return;
                         }
                     }
-
-                    JOptionIcon.showSuccessDialog(this, "Marks saved for " + savedCount + " students.");
                 }
+
+                JOptionIcon.showSuccessDialog(this, "Marks saved for " + savedCount + " students.");
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error saving marks: " + ex.getMessage());
             }
@@ -340,34 +369,34 @@ public class ExamManagement extends JPanel {
 
         // Calculate grades
         btnCalculateGrades.addActionListener(e -> {
-            String selectedExam = (String) cmbExam.getSelectedItem();
+            ExamOption selectedExam = (ExamOption) cmbExam.getSelectedItem();
             if (selectedExam == null) {
                 JOptionIcon.showWarningDialog(this, "Please select an exam.");
                 return;
             }
 
             try {
-                String examName = selectedExam.split(" - ")[0];
-                ResultSet examRs = MySQL.executeSearch("SELECT exam_id, max_marks FROM exam WHERE exam_name = '" + examName + "'");
-                if (examRs.next()) {
-                    double maxMarks = examRs.getDouble("max_marks");
-                    examRs.close();
+                double maxMarks = selectedExam.maxMarks;
 
-                    for (int i = 0; i < marksModel.getRowCount(); i++) {
-                        String marksStr = marksModel.getValueAt(i, 2).toString();
-                        if (!marksStr.isEmpty()) {
-                            try {
-                                double marks = Double.parseDouble(marksStr);
-                                String grade = calculateGrade(marks, maxMarks);
-                                marksModel.setValueAt(grade, i, 3);
-                            } catch (NumberFormatException ex) {
-                                // Skip invalid marks
+                for (int i = 0; i < marksModel.getRowCount(); i++) {
+                    String marksStr = String.valueOf(marksModel.getValueAt(i, 2)).trim();
+                    if (!marksStr.isEmpty()) {
+                        try {
+                            double marks = Double.parseDouble(marksStr);
+                            if (marks < 0 || marks > maxMarks) {
+                                JOptionIcon.showWarningDialog(this, "Marks for "
+                                        + marksModel.getValueAt(i, 0) + " must be between 0 and " + maxMarks);
+                                return;
                             }
+                            String grade = calculateGrade(marks, maxMarks);
+                            marksModel.setValueAt(grade, i, 3);
+                        } catch (NumberFormatException ex) {
+                            // Skip invalid marks
                         }
                     }
-
-                    JOptionIcon.showSuccessDialog(this, "Grades calculated successfully.");
                 }
+
+                JOptionIcon.showSuccessDialog(this, "Grades calculated successfully.");
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error calculating grades: " + ex.getMessage());
             }
@@ -381,6 +410,61 @@ public class ExamManagement extends JPanel {
         });
 
         return panel;
+    }
+
+    /**
+     * Populate an exam combo with ID-backed options. The previously selected
+     * exam is restored when it still exists.
+     */
+    private void loadExamOptions(JComboBox<ExamOption> combo, int preferredExamId) {
+        Integer selectedId = preferredExamId;
+        if (selectedId == null || selectedId < 0) {
+            ExamOption current = (ExamOption) combo.getSelectedItem();
+            selectedId = current != null ? current.examId : -1;
+        }
+
+        combo.removeAllItems();
+
+        try {
+            String query = "SELECT e.exam_id, e.exam_name, e.grade_id, e.max_marks, "
+                    + "sub.subject_name, g.grade_name, g.section "
+                    + "FROM exam e "
+                    + "JOIN subject sub ON e.subject_id = sub.subject_id "
+                    + "JOIN grade g ON e.grade_id = g.grade_id ";
+            if (UserSession.get() != null && UserSession.get().isTeacher()) {
+                query += "JOIN teacher_subject ts ON e.subject_id = ts.subject_id AND e.grade_id = ts.grade_id "
+                        + "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
+            }
+            query += "ORDER BY e.exam_date DESC, e.exam_id DESC";
+
+            ResultSet rs = MySQL.executeSearch(query);
+            while (rs.next()) {
+                String gradeLabel = rs.getString("grade_name");
+                String section = rs.getString("section");
+                if (section != null && !section.isEmpty()) {
+                    gradeLabel += " " + section;
+                }
+                String label = rs.getString("exam_name") + " - " + rs.getString("subject_name")
+                        + " (" + gradeLabel + ")";
+                combo.addItem(new ExamOption(
+                        rs.getInt("exam_id"),
+                        rs.getInt("grade_id"),
+                        rs.getDouble("max_marks"),
+                        label));
+            }
+            rs.close();
+
+            if (selectedId != null && selectedId >= 0) {
+                for (int i = 0; i < combo.getItemCount(); i++) {
+                    if (combo.getItemAt(i).examId == selectedId) {
+                        combo.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            JOptionIcon.showErrorDialog(this, "Error loading exams: " + e.getMessage());
+        }
     }
 
     private String calculateGrade(double marks, double maxMarks) {
@@ -400,7 +484,8 @@ public class ExamManagement extends JPanel {
         JPanel selectionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
         selectionPanel.add(new JLabel("Select Exam:"));
 
-        JComboBox<String> cmbExam = new JComboBox<>();
+        JComboBox<ExamOption> cmbExam = new JComboBox<>();
+        cmbResultsExam = cmbExam;
         selectionPanel.add(cmbExam);
 
         JButton btnLoadResults = new JButton("Load Results");
@@ -471,30 +556,11 @@ public class ExamManagement extends JPanel {
         panel.add(bottomPanel, BorderLayout.SOUTH);
 
         // Load exams into dropdown
-        try {
-            String analyticsQuery = "SELECT e.exam_id, e.exam_name, sub.subject_name, g.grade_name " +
-                    "FROM exam e " +
-                    "JOIN subject sub ON e.subject_id = sub.subject_id " +
-                    "JOIN grade g ON e.grade_id = g.grade_id ";
-            if (UserSession.get() != null && UserSession.get().isTeacher()) {
-                analyticsQuery += "JOIN teacher_subject ts ON e.subject_id = ts.subject_id AND e.grade_id = ts.grade_id " +
-                                  "WHERE ts.teacher_NIC = '" + UserSession.get().getTeacherNIC() + "' ";
-            }
-            analyticsQuery += "ORDER BY e.exam_date DESC";
-
-            ResultSet rs = MySQL.executeSearch(analyticsQuery);
-            while (rs.next()) {
-                String examInfo = rs.getString("exam_name") + " - " + rs.getString("subject_name") + " (" + rs.getString("grade_name") + ")";
-                cmbExam.addItem(examInfo);
-            }
-            rs.close();
-        } catch (Exception e) {
-            JOptionIcon.showErrorDialog(this, "Error loading exams: " + e.getMessage());
-        }
+        loadExamOptions(cmbExam, -1);
 
         // Load results when exam is selected
         btnLoadResults.addActionListener(e -> {
-            String selectedExam = (String) cmbExam.getSelectedItem();
+            ExamOption selectedExam = (ExamOption) cmbExam.getSelectedItem();
             if (selectedExam == null) {
                 JOptionIcon.showWarningDialog(this, "Please select an exam.");
                 return;
@@ -503,52 +569,49 @@ public class ExamManagement extends JPanel {
             try {
                 resultsModel.setRowCount(0);
 
-                String examName = selectedExam.split(" - ")[0];
-                ResultSet examRs = MySQL.executeSearch("SELECT exam_id, max_marks FROM exam WHERE exam_name = '" + examName + "'");
-                if (examRs.next()) {
-                    int examId = examRs.getInt("exam_id");
-                    double maxMarks = examRs.getDouble("max_marks");
-                    examRs.close();
+                int examId = selectedExam.examId;
 
-                    // Load results
-                    ResultSet resultRs = MySQL.executeSearch("SELECT r.student_id, s.first_name, s.last_name, r.marks_obtained, r.grade_letter " +
-                            "FROM result r " +
-                            "JOIN student s ON r.student_id = s.student_id " +
-                            "WHERE r.exam_id = '" + examId + "' " +
-                            "ORDER BY r.marks_obtained DESC");
+                // Load results
+                ResultSet resultRs = MySQL.executeSearch("SELECT r.student_id, s.first_name, s.last_name, r.marks_obtained, r.grade_letter " +
+                        "FROM result r " +
+                        "JOIN student s ON r.student_id = s.student_id " +
+                        "WHERE r.exam_id = '" + examId + "' " +
+                        "ORDER BY r.marks_obtained DESC");
 
-                    int totalStudents = 0;
-                    double totalMarks = 0;
-                    int passCount = 0;
-                    int failCount = 0;
+                int totalStudents = 0;
+                double totalMarks = 0;
+                int passCount = 0;
+                int failCount = 0;
 
-                    while (resultRs.next()) {
-                        String studentId = resultRs.getString("student_id");
-                        String studentName = resultRs.getString("first_name") + " " + resultRs.getString("last_name");
-                        double marks = resultRs.getDouble("marks_obtained");
-                        String grade = resultRs.getString("grade_letter");
-
-                        totalStudents++;
-                        totalMarks += marks;
-
-                        String status = (grade.equals("A") || grade.equals("B") || grade.equals("C") || grade.equals("S")) ? "Pass" : "Fail";
-                        if (status.equals("Pass")) {
-                            passCount++;
-                        } else {
-                            failCount++;
-                        }
-
-                        resultsModel.addRow(new Object[]{studentId, studentName, marks, grade, status});
+                while (resultRs.next()) {
+                    String studentId = resultRs.getString("student_id");
+                    String studentName = resultRs.getString("first_name") + " " + resultRs.getString("last_name");
+                    double marks = resultRs.getDouble("marks_obtained");
+                    String grade = resultRs.getString("grade_letter");
+                    if (grade == null) {
+                        grade = "";
                     }
-                    resultRs.close();
 
-                    // Update statistics
-                    lblTotalStudents.setText("Total Students: " + totalStudents);
-                    double average = totalStudents > 0 ? totalMarks / totalStudents : 0;
-                    lblAverageMarks.setText("Average: " + String.format("%.2f", average));
-                    lblPassCount.setText("Passed: " + passCount);
-                    lblFailCount.setText("Failed: " + failCount);
+                    totalStudents++;
+                    totalMarks += marks;
+
+                    String status = (grade.equals("A") || grade.equals("B") || grade.equals("C") || grade.equals("S")) ? "Pass" : "Fail";
+                    if (status.equals("Pass")) {
+                        passCount++;
+                    } else {
+                        failCount++;
+                    }
+
+                    resultsModel.addRow(new Object[]{studentId, studentName, marks, grade, status});
                 }
+                resultRs.close();
+
+                // Update statistics
+                lblTotalStudents.setText("Total Students: " + totalStudents);
+                double average = totalStudents > 0 ? totalMarks / totalStudents : 0;
+                lblAverageMarks.setText("Average: " + String.format("%.2f", average));
+                lblPassCount.setText("Passed: " + passCount);
+                lblFailCount.setText("Failed: " + failCount);
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error loading results: " + ex.getMessage());
             }
@@ -556,7 +619,7 @@ public class ExamManagement extends JPanel {
 
         // Export results
         btnExport.addActionListener(e -> {
-            String selectedExam = (String) cmbExam.getSelectedItem();
+            ExamOption selectedExam = (ExamOption) cmbExam.getSelectedItem();
             if (selectedExam == null) {
                 JOptionIcon.showWarningDialog(this, "Please select an exam.");
                 return;
@@ -564,8 +627,9 @@ public class ExamManagement extends JPanel {
 
             JFileChooser fileChooser = new JFileChooser();
             fileChooser.setDialogTitle("Export Results");
-            String examName = selectedExam.split(" - ")[0];
-            fileChooser.setSelectedFile(new java.io.File(examName + "_results.csv"));
+            String examName = selectedExam.label.length() > 60
+                    ? selectedExam.label.substring(0, 60) : selectedExam.label;
+            fileChooser.setSelectedFile(new java.io.File(examName.replaceAll("[\\\\/:*?\"<>|]", "_") + "_results.csv"));
 
             int userSelection = fileChooser.showSaveDialog(this);
             if (userSelection == JFileChooser.APPROVE_OPTION) {
@@ -743,6 +807,20 @@ public class ExamManagement extends JPanel {
         }
     }
 
+    private void loadSubjectsForGrade(JComboBox<IdOption> cmbSubject, int gradeId) {
+        cmbSubject.removeAllItems();
+        try {
+            ResultSet rs = MySQL.executeSearch("SELECT subject_id, subject_name FROM subject "
+                    + "WHERE grade_id = " + gradeId + " ORDER BY subject_name");
+            while (rs.next()) {
+                cmbSubject.addItem(new IdOption(rs.getInt("subject_id"), rs.getString("subject_name")));
+            }
+            rs.close();
+        } catch (Exception ex) {
+            JOptionIcon.showErrorDialog(this, "Error loading subjects: " + ex.getMessage());
+        }
+    }
+
     private void addExam() {
         JDialog dialog = new JDialog((Frame) SwingUtilities.getWindowAncestor(this), "Add New Exam", true);
         dialog.setSize(500, 450);
@@ -773,11 +851,11 @@ public class ExamManagement extends JPanel {
 
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        JComboBox<String> cmbExamType = new JComboBox<>();
+        JComboBox<IdOption> cmbExamType = new JComboBox<>();
         try {
-            ResultSet rs = MySQL.executeSearch("SELECT exam_type_name FROM exam_type ORDER BY exam_type_id");
+            ResultSet rs = MySQL.executeSearch("SELECT exam_type_id, exam_type_name FROM exam_type ORDER BY exam_type_id");
             while (rs.next()) {
-                cmbExamType.addItem(rs.getString("exam_type_name"));
+                cmbExamType.addItem(new IdOption(rs.getInt("exam_type_id"), rs.getString("exam_type_name")));
             }
             rs.close();
         } catch (Exception e) {
@@ -785,7 +863,7 @@ public class ExamManagement extends JPanel {
         }
         formPanel.add(cmbExamType, gbc);
 
-        // Grade
+        // Grade (each section has its own grade_id)
         gbc.gridx = 0;
         gbc.gridy = 2;
         gbc.weightx = 0.0;
@@ -793,11 +871,16 @@ public class ExamManagement extends JPanel {
 
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        JComboBox<String> cmbGrade = new JComboBox<>();
+        JComboBox<IdOption> cmbGrade = new JComboBox<>();
         try {
-            ResultSet rs = MySQL.executeSearch("SELECT DISTINCT grade_name FROM grade ORDER BY grade_name");
+            ResultSet rs = MySQL.executeSearch("SELECT grade_id, grade_name, section FROM grade ORDER BY grade_name, section");
             while (rs.next()) {
-                cmbGrade.addItem(rs.getString("grade_name"));
+                String gradeLabel = rs.getString("grade_name");
+                String section = rs.getString("section");
+                if (section != null && !section.isEmpty()) {
+                    gradeLabel += " - " + section;
+                }
+                cmbGrade.addItem(new IdOption(rs.getInt("grade_id"), gradeLabel));
             }
             rs.close();
         } catch (Exception e) {
@@ -813,27 +896,20 @@ public class ExamManagement extends JPanel {
 
         gbc.gridx = 1;
         gbc.weightx = 1.0;
-        JComboBox<String> cmbSubject = new JComboBox<>();
+        JComboBox<IdOption> cmbSubject = new JComboBox<>();
         formPanel.add(cmbSubject, gbc);
 
-        // Load subjects when grade changes
+        // Load subjects when grade changes, using the exact grade section ID.
         cmbGrade.addActionListener(e -> {
-            cmbSubject.removeAllItems();
-            String selectedGrade = (String) cmbGrade.getSelectedItem();
+            IdOption selectedGrade = (IdOption) cmbGrade.getSelectedItem();
             if (selectedGrade != null) {
-                try {
-                    ResultSet rs = MySQL.executeSearch("SELECT s.subject_name FROM subject s " +
-                            "JOIN grade g ON s.grade_id = g.grade_id " +
-                            "WHERE g.grade_name = '" + selectedGrade + "' ORDER BY s.subject_name");
-                    while (rs.next()) {
-                        cmbSubject.addItem(rs.getString("subject_name"));
-                    }
-                    rs.close();
-                } catch (Exception ex) {
-                    JOptionIcon.showErrorDialog(this, "Error loading subjects: " + ex.getMessage());
-                }
+                loadSubjectsForGrade(cmbSubject, selectedGrade.id);
             }
         });
+        IdOption firstGrade = (IdOption) cmbGrade.getSelectedItem();
+        if (firstGrade != null) {
+            loadSubjectsForGrade(cmbSubject, firstGrade.id);
+        }
 
         // Exam Date
         gbc.gridx = 0;
@@ -891,9 +967,9 @@ public class ExamManagement extends JPanel {
 
         btnSave.addActionListener(e -> {
             String examName = txtExamName.getText().trim();
-            String examType = (String) cmbExamType.getSelectedItem();
-            String grade = (String) cmbGrade.getSelectedItem();
-            String subject = (String) cmbSubject.getSelectedItem();
+            IdOption examType = (IdOption) cmbExamType.getSelectedItem();
+            IdOption grade = (IdOption) cmbGrade.getSelectedItem();
+            IdOption subject = (IdOption) cmbSubject.getSelectedItem();
             java.util.Date examDate = examDateChooser.getDate();
             String maxMarksStr = txtMaxMarks.getText().trim();
             String durationStr = txtDuration.getText().trim();
@@ -942,23 +1018,10 @@ public class ExamManagement extends JPanel {
                     return;
                 }
 
-                // Get IDs
-                ResultSet typeRs = MySQL.executeSearch("SELECT exam_type_id FROM exam_type WHERE exam_type_name = '" + examType + "'");
-                int typeId = typeRs.next() ? typeRs.getInt("exam_type_id") : -1;
-                typeRs.close();
-
-                ResultSet gradeRs = MySQL.executeSearch("SELECT grade_id FROM grade WHERE grade_name = '" + grade + "'");
-                int gradeId = gradeRs.next() ? gradeRs.getInt("grade_id") : -1;
-                gradeRs.close();
-
-                ResultSet subjectRs = MySQL.executeSearch("SELECT subject_id FROM subject WHERE subject_name = '" + subject + "'");
-                int subjectId = subjectRs.next() ? subjectRs.getInt("subject_id") : -1;
-                subjectRs.close();
-
-                if (typeId == -1 || gradeId == -1 || subjectId == -1) {
-                    JOptionIcon.showErrorDialog(dialog, "Error getting IDs for exam type, grade, or subject.");
-                    return;
-                }
+                // Use the exact IDs selected in the combo boxes.
+                int typeId = examType.id;
+                int gradeId = grade.id;
+                int subjectId = subject.id;
 
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
                 String formattedDate = sdf.format(examDate);
@@ -972,6 +1035,8 @@ public class ExamManagement extends JPanel {
                 JOptionIcon.showSuccessDialog(dialog, "Exam added successfully!");
                 dialog.dispose();
                 loadExamData();
+                loadExamOptions(cmbMarksExam, -1);
+                loadExamOptions(cmbResultsExam, -1);
 
             } catch (NumberFormatException ex) {
                 JOptionIcon.showWarningDialog(dialog, "Max marks and duration must be valid numbers.");

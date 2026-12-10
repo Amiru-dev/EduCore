@@ -37,6 +37,24 @@ public class FeeManagement extends JPanel {
     private DefaultTableModel breakdownModel;
     private ViewFeeRecords viewFeeRecords;
 
+    private static final class FeeTypeOption {
+
+        private final int feeTypeId;
+        private final String name;
+        private final double defaultAmount;
+
+        FeeTypeOption(int feeTypeId, String name, double defaultAmount) {
+            this.feeTypeId = feeTypeId;
+            this.name = name;
+            this.defaultAmount = defaultAmount;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
     public FeeManagement() {
         initComponents();
         loadFeeData();
@@ -486,7 +504,7 @@ public class FeeManagement extends JPanel {
     private void addFee() {
         // Create dialog components
         JComboBox<String> cmbStudent = new JComboBox<>();
-        JComboBox<String> cmbFeeType = new JComboBox<>();
+        JComboBox<FeeTypeOption> cmbFeeType = new JComboBox<>();
         JTextField txtAmount = new JTextField(15);
         JDateChooser dueDateChooser = new JDateChooser();
         dueDateChooser.setDateFormatString("yyyy-MM-dd");
@@ -509,10 +527,10 @@ public class FeeManagement extends JPanel {
         try {
             ResultSet rs = MySQL.executeSearch("SELECT fee_type_id, fee_type_name, default_amount FROM fee_type");
             while (rs.next()) {
-                String feeTypeId = rs.getString("fee_type_id");
-                String feeTypeName = rs.getString("fee_type_name");
-                double defaultAmount = rs.getDouble("default_amount");
-                cmbFeeType.addItem(feeTypeId + " - " + feeTypeName + " (Rs. " + defaultAmount + ")");
+                cmbFeeType.addItem(new FeeTypeOption(
+                        rs.getInt("fee_type_id"),
+                        rs.getString("fee_type_name"),
+                        rs.getDouble("default_amount")));
             }
             rs.close();
         } catch (Exception e) {
@@ -520,20 +538,22 @@ public class FeeManagement extends JPanel {
             return;
         }
 
-        // Set default amount when fee type is selected
+        // Set the default amount for the initially selected fee type and for
+        // every subsequent selection.
         cmbFeeType.addActionListener(e -> {
-            String selected = (String) cmbFeeType.getSelectedItem();
+            FeeTypeOption selected = (FeeTypeOption) cmbFeeType.getSelectedItem();
             if (selected != null) {
-                String[] parts = selected.split("Rs\\. ");
-                if (parts.length > 1) {
-                    String amountStr = parts[1].replace(")", "").trim();
-                    txtAmount.setText(amountStr);
-                }
+                txtAmount.setText(String.format("%.2f", selected.defaultAmount));
             }
         });
+        FeeTypeOption initialType = (FeeTypeOption) cmbFeeType.getSelectedItem();
+        if (initialType != null) {
+            txtAmount.setText(String.format("%.2f", initialType.defaultAmount));
+        }
 
         // Create form panel
         JPanel formPanel = new JPanel(new GridLayout(4, 2, 10, 10));
+        formPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 5, 15));
         formPanel.add(new JLabel("Student:"));
         formPanel.add(cmbStudent);
         formPanel.add(new JLabel("Fee Type:"));
@@ -543,68 +563,84 @@ public class FeeManagement extends JPanel {
         formPanel.add(new JLabel("Due Date:"));
         formPanel.add(dueDateChooser);
 
-        // Show dialog
-        int result = JOptionPane.showConfirmDialog(this, formPanel, "Add New Fee", JOptionPane.OK_CANCEL_OPTION);
+        Frame parent = (Frame) SwingUtilities.getWindowAncestor(this);
+        JDialog dialog = new JDialog(parent, "Add New Fee", true);
+        dialog.setLayout(new BorderLayout(10, 10));
 
-        if (result == JOptionPane.OK_OPTION) {
+        JButton btnSave = new JButton("Save");
+        JButton btnCancel = new JButton("Cancel");
+
+        btnSave.addActionListener(ev -> {
+            // Validate while the dialog is still open so the entered values are kept.
+            if (cmbStudent.getSelectedItem() == null) {
+                JOptionIcon.showWarningDialog(dialog, "Please select a student.");
+                return;
+            }
+
+            FeeTypeOption feeType = (FeeTypeOption) cmbFeeType.getSelectedItem();
+            if (feeType == null) {
+                JOptionIcon.showWarningDialog(dialog, "Please select a fee type.");
+                return;
+            }
+
+            String amountStr = txtAmount.getText().trim();
+            if (amountStr.isEmpty()) {
+                JOptionIcon.showWarningDialog(dialog, "Please enter an amount.");
+                return;
+            }
+
+            double amount;
             try {
-                // Validate inputs
-                if (cmbStudent.getSelectedItem() == null) {
-                    JOptionIcon.showWarningDialog(this, "Please select a student.");
+                amount = Double.parseDouble(amountStr);
+                if (amount <= 0) {
+                    JOptionIcon.showWarningDialog(dialog, "Amount must be greater than 0.");
                     return;
                 }
+            } catch (NumberFormatException e) {
+                JOptionIcon.showWarningDialog(dialog, "Please enter a valid amount.");
+                return;
+            }
 
-                if (cmbFeeType.getSelectedItem() == null) {
-                    JOptionIcon.showWarningDialog(this, "Please select a fee type.");
+            Date dueDate = dueDateChooser.getDate();
+            if (dueDate == null) {
+                JOptionIcon.showWarningDialog(dialog, "Please select a due date.");
+                return;
+            }
+
+            String studentStr = cmbStudent.getSelectedItem().toString();
+            String studentId = studentStr.split(" - ")[0];
+
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
+            String dueDateStr = sdf.format(dueDate);
+
+            try {
+                String query = "INSERT INTO fee (student_id, fee_type_id, amount, due_date, status, payment_method) VALUES ('"
+                        + studentId + "', " + feeType.feeTypeId + ", " + amount + ", '" + dueDateStr + "', 'Pending', 'Cash')";
+                int rows = MySQL.executeIUD(query);
+                if (rows == 0) {
+                    JOptionIcon.showErrorDialog(dialog, "Failed to add the fee.");
                     return;
                 }
-
-                String amountStr = txtAmount.getText().trim();
-                if (amountStr.isEmpty()) {
-                    JOptionIcon.showWarningDialog(this, "Please enter an amount.");
-                    return;
-                }
-
-                double amount;
-                try {
-                    amount = Double.parseDouble(amountStr);
-                    if (amount <= 0) {
-                        JOptionIcon.showWarningDialog(this, "Amount must be greater than 0.");
-                        return;
-                    }
-                } catch (NumberFormatException e) {
-                    JOptionIcon.showWarningDialog(this, "Please enter a valid amount.");
-                    return;
-                }
-
-                Date dueDate = dueDateChooser.getDate();
-                if (dueDate == null) {
-                    JOptionIcon.showWarningDialog(this, "Please select a due date.");
-                    return;
-                }
-
-                // Extract values
-                String studentStr = cmbStudent.getSelectedItem().toString();
-                String studentId = studentStr.split(" - ")[0];
-
-                String feeTypeStr = cmbFeeType.getSelectedItem().toString();
-                String feeTypeId = feeTypeStr.split(" - ")[0];
-
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-                String dueDateStr = sdf.format(dueDate);
-
-                // Insert into database
-                String query = "INSERT INTO fee (student_id, fee_type_id, amount, due_date, status) VALUES ('"
-                        + studentId + "', " + feeTypeId + ", " + amount + ", '" + dueDateStr + "', 'Pending')";
-                MySQL.executeIUD(query);
 
                 loadFeeData();
-                JOptionIcon.showSuccessDialog(this, "Fee added successfully.");
-
+                refreshAllTabs();
+                JOptionIcon.showSuccessDialog(dialog, "Fee added successfully.");
+                dialog.dispose();
             } catch (Exception e) {
-                JOptionIcon.showErrorDialog(this, "Error adding fee: " + e.getMessage());
+                JOptionIcon.showErrorDialog(dialog, "Error adding fee: " + e.getMessage());
             }
-        }
+        });
+        btnCancel.addActionListener(ev -> dialog.dispose());
+
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 10));
+        buttonPanel.add(btnCancel);
+        buttonPanel.add(btnSave);
+
+        dialog.add(formPanel, BorderLayout.CENTER);
+        dialog.add(buttonPanel, BorderLayout.SOUTH);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
     private void markAsPaid() {
@@ -621,6 +657,10 @@ public class FeeManagement extends JPanel {
             JOptionIcon.showWarningDialog(this, "This fee is already marked as paid.");
             return;
         }
+        if ("Cancelled".equals(status)) {
+            JOptionIcon.showWarningDialog(this, "A cancelled fee cannot be marked as paid.");
+            return;
+        }
 
         int confirm = JOptionIcon.showConfirmDialog(this, "Mark this fee as paid?");
 
@@ -630,7 +670,12 @@ public class FeeManagement extends JPanel {
                 String receiptNo = "RCP-" + System.currentTimeMillis();
 
                 String query = "UPDATE fee SET status = 'Paid', paid_date = CURDATE(), receipt_no = '" + receiptNo + "' WHERE fee_id = '" + feeId + "'";
-                MySQL.executeIUD(query);
+                int rows = MySQL.executeIUD(query);
+
+                if (rows == 0) {
+                    JOptionIcon.showErrorDialog(this, "Failed to mark the fee as paid.");
+                    return;
+                }
 
                 loadFeeData();
 
@@ -686,7 +731,7 @@ public class FeeManagement extends JPanel {
             // Fetch fee details and student email
             ResultSet rs = MySQL.executeSearch(
                     "SELECT f.receipt_no, f.student_id, s.first_name, s.last_name, s.email, "
-                    + "ft.fee_type_name, f.amount, f.due_date, f.paid_date "
+                    + "ft.fee_type_name, f.amount, f.due_date, f.paid_date, f.payment_method "
                     + "FROM fee f "
                     + "JOIN student s ON f.student_id = s.student_id "
                     + "JOIN fee_type ft ON f.fee_type_id = ft.fee_type_id "
@@ -714,7 +759,10 @@ public class FeeManagement extends JPanel {
             String amount = df.format(rs.getDouble("amount"));
             String dueDate = rs.getString("due_date");
             String paidDate = rs.getString("paid_date");
-            String paymentMethod = "Cash"; // Only cash payments
+            String paymentMethod = rs.getString("payment_method");
+            if (paymentMethod == null || paymentMethod.trim().isEmpty()) {
+                paymentMethod = "—";
+            }
 
             rs.close();
 

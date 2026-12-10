@@ -155,24 +155,27 @@ public class AttendanceFrame extends JFrame {
                 
                 if (rs.next()) {
                     String name = rs.getString("first_name") + " " + rs.getString("last_name");
-                    
+                    rs.close();
+
+                    // Record attendance before reporting success.
+                    boolean recorded = recordAttendance(nic.trim());
+                    if (!recorded) {
+                        return;
+                    }
+
                     lblScannedNIC.setText(nic.trim());
                     lblTeacherName.setText(name);
-                    
+
                     LocalDateTime now = LocalDateTime.now();
                     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
                     lblCheckInTime.setText(now.format(formatter));
-                    
-                    // Record attendance
-                    recordAttendance(nic.trim());
-                    
+
                     JOptionIcon.showSuccessDialog(this, "Attendance marked for " + name);
-                    
+
                 } else {
                     JOptionIcon.showErrorDialog(this, "Teacher not found or inactive: " + nic);
+                    rs.close();
                 }
-                
-                rs.close();
                 
             } catch (ValidationException e) {
                 JOptionIcon.showWarningDialog(this, e.getUserFriendlyMessage());
@@ -182,24 +185,31 @@ public class AttendanceFrame extends JFrame {
         }
     }
 
-    private void recordAttendance(String nic) {
+    private boolean recordAttendance(String nic) {
         try {
             // Check if attendance already marked today
-            ResultSet checkRs = MySQL.executeSearch("SELECT COUNT(*) FROM teacher_attendance WHERE teacher_NIC = '" + nic + "' AND DATE(date_time) = CURDATE()");
+            ResultSet checkRs = MySQL.executeSearch("SELECT COUNT(*) FROM teacher_attendance WHERE teacher_NIC = '" + nic + "' AND attendance_date = CURDATE()");
             
             if (checkRs.next() && checkRs.getInt(1) > 0) {
                 JOptionIcon.showWarningDialog(this, "Attendance already marked for today.");
                 checkRs.close();
-                return;
+                return false;
             }
             
             checkRs.close();
             
             // Insert attendance record
-            MySQL.executeIUD("INSERT INTO teacher_attendance (teacher_NIC, date_time, check_in) VALUES ('" + nic + "', NOW(), CURTIME())");
-            
+            int rows = MySQL.executeIUD("INSERT INTO teacher_attendance (teacher_NIC, date_time, attendance_date, check_in) VALUES ('"
+                    + nic + "', NOW(), CURDATE(), CURTIME())");
+            if (rows == 0) {
+                JOptionIcon.showErrorDialog(this, "Failed to record attendance.");
+                return false;
+            }
+            return true;
+
         } catch (Exception e) {
             JOptionIcon.showErrorDialog(this, "Error recording attendance: " + e.getMessage());
+            return false;
         }
     }
 

@@ -7,7 +7,14 @@ import lk.educore.schoolms.exceptions.ValidationException;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.*;
+import java.util.Properties;
 
 /**
  * Basic Salary Options
@@ -20,6 +27,9 @@ public class BasicSalaryOptions extends JDialog {
     private JTextField txtAllowance;
     private JTextField txtBonus;
     private JButton btnSave, btnCancel, btnClose;
+
+    private static final Path CONFIG_FILE = Paths.get(
+            System.getProperty("user.home"), ".educore", "salary-config.properties");
 
     public BasicSalaryOptions(Frame parent) {
         super(parent, "Salary Configuration", true);
@@ -102,7 +112,7 @@ public class BasicSalaryOptions extends JDialog {
         btnSave.addActionListener(e -> saveConfiguration());
         
         btnCancel = new JButton("Cancel");
-        btnCancel.addActionListener(e -> clearForm());
+        btnCancel.addActionListener(e -> loadConfiguration());
         
         btnClose = new JButton("Close");
         btnClose.addActionListener(e -> dispose());
@@ -117,6 +127,7 @@ public class BasicSalaryOptions extends JDialog {
         
         // Load existing configuration when type changes
         cmbTeacherType.addActionListener(e -> loadConfiguration());
+        loadConfiguration();
     }
 
     private void loadTeacherTypes() {
@@ -137,17 +148,33 @@ public class BasicSalaryOptions extends JDialog {
     private void loadConfiguration() {
         String teacherType = (String) cmbTeacherType.getSelectedItem();
         if (teacherType == null) return;
-        
-        // In a real implementation, you would have a salary_config table
-        // For now, we'll just clear the fields
-        txtBasicSalary.setText("");
-        txtAllowance.setText("");
-        txtBonus.setText("");
+
+        Properties properties = loadConfig();
+        txtBasicSalary.setText(properties.getProperty(teacherType + ".basicSalary", ""));
+        txtAllowance.setText(properties.getProperty(teacherType + ".allowance", ""));
+        txtBonus.setText(properties.getProperty(teacherType + ".bonus", ""));
+    }
+
+    private Properties loadConfig() {
+        Properties properties = new Properties();
+        if (Files.exists(CONFIG_FILE)) {
+            try (InputStream in = Files.newInputStream(CONFIG_FILE)) {
+                properties.load(in);
+            } catch (IOException e) {
+                JOptionIcon.showErrorDialog(this, "Error loading salary configuration: " + e.getMessage());
+            }
+        }
+        return properties;
     }
 
     private void saveConfiguration() {
         try {
             String teacherType = (String) cmbTeacherType.getSelectedItem();
+            if (teacherType == null) {
+                JOptionIcon.showWarningDialog(this, "Please select a teacher type.");
+                return;
+            }
+
             String basicSalary = txtBasicSalary.getText().trim();
             String allowance = txtAllowance.getText().trim();
             String bonus = txtBonus.getText().trim();
@@ -162,8 +189,17 @@ public class BasicSalaryOptions extends JDialog {
             if (!bonus.isEmpty()) {
                 DataValidator.isPositiveNumber(bonus, "Bonus");
             }
-            
-            // In a real implementation, save to salary_config table
+
+            Properties properties = loadConfig();
+            properties.setProperty(teacherType + ".basicSalary", basicSalary);
+            properties.setProperty(teacherType + ".allowance", allowance);
+            properties.setProperty(teacherType + ".bonus", bonus);
+
+            Files.createDirectories(CONFIG_FILE.getParent());
+            try (OutputStream out = Files.newOutputStream(CONFIG_FILE)) {
+                properties.store(out, "EduCore salary configuration");
+            }
+
             JOptionIcon.showSuccessDialog(this, "Salary configuration saved for " + teacherType);
             
         } catch (ValidationException e) {
@@ -171,11 +207,5 @@ public class BasicSalaryOptions extends JDialog {
         } catch (Exception e) {
             JOptionIcon.showErrorDialog(this, "Error saving configuration: " + e.getMessage());
         }
-    }
-
-    private void clearForm() {
-        txtBasicSalary.setText("");
-        txtAllowance.setText("");
-        txtBonus.setText("");
     }
 }
