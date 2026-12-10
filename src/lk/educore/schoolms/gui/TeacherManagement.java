@@ -914,7 +914,7 @@ public class TeacherManagement extends JPanel {
 
         // Class Controls
         JPanel classControlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
-        JComboBox<String> cmbClassGrade = new JComboBox<>();
+        JComboBox<GradeOption> cmbClassGrade = new JComboBox<>();
         JCheckBox chkClassTeacher = new JCheckBox("Class Teacher");
         JSpinner spinClassYear = new JSpinner(new SpinnerNumberModel(2026, 2020, 2050, 1));
         JButton btnAssignClass = new JButton("Assign Class");
@@ -947,23 +947,27 @@ public class TeacherManagement extends JPanel {
         subjectTable.setRowHeight(24);
         subjectPanel.add(new JScrollPane(subjectTable), BorderLayout.CENTER);
 
-        // Subject Controls
-        JPanel subControlPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 5));
-        JComboBox<String> cmbSubGrade = new JComboBox<>();
-        JComboBox<String> cmbSubSubject = new JComboBox<>();
+        // Subject Controls (two rows so Remove Selected is not clipped)
+        JPanel subControlPanel = new JPanel(new GridLayout(2, 1, 0, 2));
+        JPanel subInputRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
+        JPanel subButtonRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
+        JComboBox<GradeOption> cmbSubGrade = new JComboBox<>();
+        JComboBox<SubjectOption> cmbSubSubject = new JComboBox<>();
         JSpinner spinSubYear = new JSpinner(new SpinnerNumberModel(2026, 2020, 2050, 1));
         JButton btnAssignSub = new JButton("Assign Subject");
         JButton btnRemoveSub = new JButton("Remove Selected");
         btnRemoveSub.setForeground(new Color(220, 53, 69));
 
-        subControlPanel.add(new JLabel("Grade:"));
-        subControlPanel.add(cmbSubGrade);
-        subControlPanel.add(new JLabel("Subject:"));
-        subControlPanel.add(cmbSubSubject);
-        subControlPanel.add(new JLabel("Year:"));
-        subControlPanel.add(spinSubYear);
-        subControlPanel.add(btnAssignSub);
-        subControlPanel.add(btnRemoveSub);
+        subInputRow.add(new JLabel("Grade:"));
+        subInputRow.add(cmbSubGrade);
+        subInputRow.add(new JLabel("Subject:"));
+        subInputRow.add(cmbSubSubject);
+        subInputRow.add(new JLabel("Year:"));
+        subInputRow.add(spinSubYear);
+        subButtonRow.add(btnAssignSub);
+        subButtonRow.add(btnRemoveSub);
+        subControlPanel.add(subInputRow);
+        subControlPanel.add(subButtonRow);
         subjectPanel.add(subControlPanel, BorderLayout.SOUTH);
 
         splitContainer.add(classPanel);
@@ -991,14 +995,15 @@ public class TeacherManagement extends JPanel {
             try {
                 // Load classes
                 ResultSet rsClass = MySQL.executeSearch(
-                        "SELECT tc.id, g.grade_name, tc.is_class_teacher, tc.academic_year "
+                        "SELECT tc.id, g.grade_name, g.section, tc.is_class_teacher, tc.academic_year "
                         + "FROM teacher_class tc JOIN grade g ON tc.grade_id = g.grade_id "
-                        + "WHERE tc.teacher_NIC = '" + nic + "' ORDER BY tc.academic_year DESC, g.grade_name"
+                        + "WHERE tc.teacher_NIC = '" + nic + "' "
+                        + "ORDER BY tc.academic_year DESC, LENGTH(g.grade_name), g.grade_name, g.section"
                 );
                 while (rsClass.next()) {
                     classModel.addRow(new Object[]{
                         rsClass.getInt("id"),
-                        rsClass.getString("grade_name"),
+                        formatGradeLabel(rsClass.getString("grade_name"), rsClass.getString("section")),
                         rsClass.getBoolean("is_class_teacher") ? "Yes" : "No",
                         rsClass.getInt("academic_year")
                     });
@@ -1007,16 +1012,17 @@ public class TeacherManagement extends JPanel {
 
                 // Load subjects
                 ResultSet rsSub = MySQL.executeSearch(
-                        "SELECT ts.id, g.grade_name, s.subject_name, ts.academic_year "
+                        "SELECT ts.id, g.grade_name, g.section, s.subject_name, ts.academic_year "
                         + "FROM teacher_subject ts "
                         + "JOIN grade g ON ts.grade_id = g.grade_id "
                         + "JOIN subject s ON ts.subject_id = s.subject_id "
-                        + "WHERE ts.teacher_NIC = '" + nic + "' ORDER BY ts.academic_year DESC, g.grade_name, s.subject_name"
+                        + "WHERE ts.teacher_NIC = '" + nic + "' "
+                        + "ORDER BY ts.academic_year DESC, LENGTH(g.grade_name), g.grade_name, g.section, s.subject_name"
                 );
                 while (rsSub.next()) {
                     subjectModel.addRow(new Object[]{
                         rsSub.getInt("id"),
-                        rsSub.getString("grade_name"),
+                        formatGradeLabel(rsSub.getString("grade_name"), rsSub.getString("section")),
                         rsSub.getString("subject_name"),
                         rsSub.getInt("academic_year")
                     });
@@ -1041,29 +1047,56 @@ public class TeacherManagement extends JPanel {
             }
         };
 
-        // Load grades & subjects dropdowns
-        Runnable reloadGradeSubjectDropdowns = () -> {
-            cmbClassGrade.removeAllItems();
-            cmbSubGrade.removeAllItems();
+        // Load subjects for the currently selected grade
+        Runnable reloadSubjectsForGrade = () -> {
             cmbSubSubject.removeAllItems();
+            GradeOption selectedGrade = (GradeOption) cmbSubGrade.getSelectedItem();
+            if (selectedGrade == null) {
+                return;
+            }
             try {
-                ResultSet rsG = MySQL.executeSearch("SELECT grade_name FROM grade ORDER BY grade_name");
-                while (rsG.next()) {
-                    String g = rsG.getString("grade_name");
-                    cmbClassGrade.addItem(g);
-                    cmbSubGrade.addItem(g);
-                }
-                rsG.close();
-
-                ResultSet rsS = MySQL.executeSearch("SELECT subject_name FROM subject ORDER BY subject_name");
+                ResultSet rsS = MySQL.executeSearch(
+                        "SELECT subject_id, subject_name FROM subject "
+                        + "WHERE grade_id = " + selectedGrade.gradeId + " ORDER BY subject_name"
+                );
                 while (rsS.next()) {
-                    cmbSubSubject.addItem(rsS.getString("subject_name"));
+                    cmbSubSubject.addItem(new SubjectOption(
+                            rsS.getInt("subject_id"),
+                            rsS.getString("subject_name")
+                    ));
                 }
                 rsS.close();
             } catch (Exception ex) {
                 ex.printStackTrace();
             }
         };
+
+        // Load grades & subjects dropdowns
+        Runnable reloadGradeSubjectDropdowns = () -> {
+            cmbClassGrade.removeAllItems();
+            cmbSubGrade.removeAllItems();
+            cmbSubSubject.removeAllItems();
+            try {
+                ResultSet rsG = MySQL.executeSearch(
+                        "SELECT grade_id, grade_name, section FROM grade "
+                        + "ORDER BY LENGTH(grade_name), grade_name, section"
+                );
+                while (rsG.next()) {
+                    GradeOption option = new GradeOption(
+                            rsG.getInt("grade_id"),
+                            formatGradeLabel(rsG.getString("grade_name"), rsG.getString("section"))
+                    );
+                    cmbClassGrade.addItem(option);
+                    cmbSubGrade.addItem(option);
+                }
+                rsG.close();
+                reloadSubjectsForGrade.run();
+            } catch (Exception ex) {
+                ex.printStackTrace();
+            }
+        };
+
+        cmbSubGrade.addActionListener(e -> reloadSubjectsForGrade.run());
 
         cmbTeacher.addActionListener(e -> reloadAssignments.run());
         btnRefreshTeachers.addActionListener(e -> {
@@ -1075,7 +1108,7 @@ public class TeacherManagement extends JPanel {
         // Assign Class Action
         btnAssignClass.addActionListener(e -> {
             String nic = getSelectedNIC.get();
-            String grade = (String) cmbClassGrade.getSelectedItem();
+            GradeOption grade = (GradeOption) cmbClassGrade.getSelectedItem();
             if (nic == null || grade == null) {
                 JOptionIcon.showWarningDialog(this, "Please select both a Teacher and a Grade.");
                 return;
@@ -1084,22 +1117,13 @@ public class TeacherManagement extends JPanel {
             boolean isClassTeacher = chkClassTeacher.isSelected();
 
             try {
-                ResultSet rs = MySQL.executeSearch("SELECT grade_id FROM grade WHERE grade_name = '" + grade + "'");
-                if (rs.next()) {
-                    int gradeId = rs.getInt("grade_id");
-                    rs.close();
-
-                    MySQL.executeIUD(
-                            "INSERT INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year) "
-                            + "VALUES ('" + nic + "', " + gradeId + ", " + (isClassTeacher ? 1 : 0) + ", " + year + ") "
-                            + "ON DUPLICATE KEY UPDATE is_class_teacher = VALUES(is_class_teacher)"
-                    );
-                    reloadAssignments.run();
-                    JOptionIcon.showSuccessDialog(this, "Class assigned successfully!");
-
-                } else {
-                    rs.close();
-                }
+                MySQL.executeIUD(
+                        "INSERT INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year) "
+                        + "VALUES ('" + nic + "', " + grade.gradeId + ", " + (isClassTeacher ? 1 : 0) + ", " + year + ") "
+                        + "ON DUPLICATE KEY UPDATE is_class_teacher = VALUES(is_class_teacher)"
+                );
+                reloadAssignments.run();
+                JOptionIcon.showSuccessDialog(this, "Class assigned successfully!");
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error assigning class: " + ex.getMessage());
             }
@@ -1128,8 +1152,8 @@ public class TeacherManagement extends JPanel {
         // Assign Subject Action
         btnAssignSub.addActionListener(e -> {
             String nic = getSelectedNIC.get();
-            String grade = (String) cmbSubGrade.getSelectedItem();
-            String subject = (String) cmbSubSubject.getSelectedItem();
+            GradeOption grade = (GradeOption) cmbSubGrade.getSelectedItem();
+            SubjectOption subject = (SubjectOption) cmbSubSubject.getSelectedItem();
             if (nic == null || grade == null || subject == null) {
                 JOptionIcon.showWarningDialog(this, "Please select Teacher, Grade, and Subject.");
                 return;
@@ -1137,29 +1161,13 @@ public class TeacherManagement extends JPanel {
             int year = (Integer) spinSubYear.getValue();
 
             try {
-                int gradeId = -1;
-                ResultSet rsG = MySQL.executeSearch("SELECT grade_id FROM grade WHERE grade_name = '" + grade + "'");
-                if (rsG.next()) {
-                    gradeId = rsG.getInt("grade_id");
-                }
-                rsG.close();
-
-                int subjectId = -1;
-                ResultSet rsS = MySQL.executeSearch("SELECT subject_id FROM subject WHERE subject_name = '" + subject + "'");
-                if (rsS.next()) {
-                    subjectId = rsS.getInt("subject_id");
-                }
-                rsS.close();
-
-                if (gradeId != -1 && subjectId != -1) {
-                    MySQL.executeIUD(
-                            "INSERT INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) "
-                            + "VALUES ('" + nic + "', " + subjectId + ", " + gradeId + ", " + year + ") "
-                            + "ON DUPLICATE KEY UPDATE academic_year = VALUES(academic_year)"
-                    );
-                    reloadAssignments.run();
-                    JOptionIcon.showSuccessDialog(this, "Subject assigned successfully!");
-                }
+                MySQL.executeIUD(
+                        "INSERT INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year) "
+                        + "VALUES ('" + nic + "', " + subject.subjectId + ", " + grade.gradeId + ", " + year + ") "
+                        + "ON DUPLICATE KEY UPDATE academic_year = VALUES(academic_year)"
+                );
+                reloadAssignments.run();
+                JOptionIcon.showSuccessDialog(this, "Subject assigned successfully!");
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error assigning subject: " + ex.getMessage());
             }
@@ -1326,5 +1334,42 @@ public class TeacherManagement extends JPanel {
                 }
             }
         });
+    }
+
+    private static String formatGradeLabel(String gradeName, String section) {
+        if (section != null && !section.trim().isEmpty()) {
+            return gradeName + " - " + section.trim();
+        }
+        return gradeName;
+    }
+
+    private static final class GradeOption {
+        final int gradeId;
+        final String label;
+
+        GradeOption(int gradeId, String label) {
+            this.gradeId = gradeId;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private static final class SubjectOption {
+        final int subjectId;
+        final String name;
+
+        SubjectOption(int subjectId, String name) {
+            this.subjectId = subjectId;
+            this.name = name;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 }
