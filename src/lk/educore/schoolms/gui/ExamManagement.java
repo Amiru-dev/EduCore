@@ -324,6 +324,17 @@ public class ExamManagement extends JPanel {
                 double maxMarks = selectedExam.maxMarks;
                 int savedCount = 0;
 
+                // Record the teacher entering the marks, matching the result
+                // edit screen. Administrators keep any existing teacher link.
+                UserSession session = UserSession.get();
+                String teacherNic = session != null && session.isTeacher()
+                        ? session.getTeacherNIC() : null;
+                String escapedTeacherNic = teacherNic == null ? null
+                        : teacherNic.replace("'", "''");
+                String teacherValue = escapedTeacherNic == null ? "NULL" : "'" + escapedTeacherNic + "'";
+                String teacherSet = escapedTeacherNic == null ? ""
+                        : ", teacher_NIC = '" + escapedTeacherNic + "'";
+
                 for (int i = 0; i < marksModel.getRowCount(); i++) {
                     String studentId = marksModel.getValueAt(i, 0).toString();
                     String marksStr = String.valueOf(marksModel.getValueAt(i, 2)).trim();
@@ -340,25 +351,41 @@ public class ExamManagement extends JPanel {
 
                             // Calculate grade
                             String grade = calculateGrade(marks, maxMarks);
+                            String escapedRemarks = remarks.replace("'", "''");
 
                             // Check if result already exists
                             ResultSet checkRs = MySQL.executeSearch("SELECT result_id FROM result WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'");
-                            if (checkRs.next()) {
+                            boolean resultExists = checkRs.next();
+                            checkRs.close();
+
+                            int affectedRows;
+                            if (resultExists) {
                                 // Update existing result
-                                String updateQuery = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '" + grade + "', remarks = '" + remarks + "' WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
-                                MySQL.executeIUD(updateQuery);
+                                String updateQuery = "UPDATE result SET marks_obtained = '" + marks + "', grade_letter = '"
+                                        + grade + "', remarks = '" + escapedRemarks + "'" + teacherSet
+                                        + " WHERE exam_id = '" + examId + "' AND student_id = '" + studentId + "'";
+                                affectedRows = MySQL.executeIUD(updateQuery);
                             } else {
                                 // Insert new result
-                                String insertQuery = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks) VALUES ('" + examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '" + remarks + "')";
-                                MySQL.executeIUD(insertQuery);
+                                String insertQuery = "INSERT INTO result (exam_id, student_id, marks_obtained, grade_letter, remarks, teacher_NIC) VALUES ('"
+                                        + examId + "', '" + studentId + "', '" + marks + "', '" + grade + "', '"
+                                        + escapedRemarks + "', " + teacherValue + ")";
+                                affectedRows = MySQL.executeIUD(insertQuery);
                             }
-                            checkRs.close();
-                            savedCount++;
+
+                            if (affectedRows > 0) {
+                                savedCount++;
+                            }
                         } catch (NumberFormatException ex) {
                             JOptionIcon.showWarningDialog(this, "Invalid marks for " + studentId);
                             return;
                         }
                     }
+                }
+
+                if (savedCount == 0) {
+                    JOptionIcon.showWarningDialog(this, "No marks were entered. Nothing to save.");
+                    return;
                 }
 
                 JOptionIcon.showSuccessDialog(this, "Marks saved for " + savedCount + " students.");
@@ -377,6 +404,7 @@ public class ExamManagement extends JPanel {
 
             try {
                 double maxMarks = selectedExam.maxMarks;
+                int calculatedCount = 0;
 
                 for (int i = 0; i < marksModel.getRowCount(); i++) {
                     String marksStr = String.valueOf(marksModel.getValueAt(i, 2)).trim();
@@ -390,13 +418,19 @@ public class ExamManagement extends JPanel {
                             }
                             String grade = calculateGrade(marks, maxMarks);
                             marksModel.setValueAt(grade, i, 3);
+                            calculatedCount++;
                         } catch (NumberFormatException ex) {
                             // Skip invalid marks
                         }
                     }
                 }
 
-                JOptionIcon.showSuccessDialog(this, "Grades calculated successfully.");
+                if (calculatedCount == 0) {
+                    JOptionIcon.showWarningDialog(this, "No marks have been entered for this exam.");
+                    return;
+                }
+
+                JOptionIcon.showSuccessDialog(this, "Grades calculated for " + calculatedCount + " students.");
             } catch (Exception ex) {
                 JOptionIcon.showErrorDialog(this, "Error calculating grades: " + ex.getMessage());
             }
