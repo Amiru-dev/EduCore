@@ -865,5 +865,412 @@ INSERT IGNORE INTO book (title, author, isbn, category_id, quantity, available_q
 ('The Pragmatic Programmer', 'Andrew Hunt', '978-0201616224', 6, 7, 6, 'Addison-Wesley', 1999, 1600.00, 'A-15', 'BK008');
 
 -- ============================================
+-- COMPREHENSIVE DEMO DATA
+-- Every grade/section has students, subjects, exams, marks,
+-- attendance, fees and library activity.
+-- These statements are also safe to run on an existing demo database.
+-- ============================================
+
+-- Three additional students for every grade/section. Existing students are
+-- kept, so Grade 7A/7B simply have more than three students.
+DROP TEMPORARY TABLE IF EXISTS demo_students;
+CREATE TEMPORARY TABLE demo_students AS
+SELECT
+    g.grade_id,
+    n.seq,
+    CONCAT('STU-', LPAD(1000 + (g.grade_id - 1) * 3 + n.seq, 4, '0')) AS student_id,
+    ELT(1 + MOD(g.grade_id + n.seq, 10),
+        'Nimal', 'Kamal', 'Saman', 'Ruwan', 'Dinesh',
+        'Kasun', 'Tharindu', 'Chamara', 'Isuru', 'Lahiru') AS first_name,
+    ELT(1 + MOD(g.grade_id * 2 + n.seq, 10),
+        'Perera', 'Silva', 'Fernando', 'Bandara', 'Jayasinghe',
+        'Wickramasinghe', 'Herath', 'Gunawardena', 'Dissanayake', 'Rathnayake') AS last_name,
+    CASE WHEN MOD(g.grade_id + n.seq, 2) = 0 THEN 'Female' ELSE 'Male' END AS gender,
+    DATE_SUB(CURDATE(), INTERVAL (12 + (g.grade_id DIV 3)) YEAR) AS dob,
+    CONCAT('20', LPAD(g.grade_id * 100 + n.seq, 10, '0')) AS nic,
+    CONCAT('student', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0')) AS username,
+    CONCAT('student', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0'), '@educore.lk') AS email,
+    CONCAT('076', LPAD(g.grade_id * 10 + n.seq, 7, '0')) AS phone,
+    CONCAT('No. ', g.grade_id * 10 + n.seq, ', Demo Road, Anuradhapura') AS address,
+    CONCAT('75', LPAD(g.grade_id * 100 + n.seq, 8, '0'), 'V') AS guardian_nic,
+    CONCAT('guardian', LPAD(g.grade_id, 2, '0'), LPAD(n.seq, 2, '0'), '@educore.lk') AS guardian_email,
+    CONCAT('077', LPAD(g.grade_id * 10 + n.seq, 7, '0')) AS guardian_phone
+FROM grade g
+CROSS JOIN (
+    SELECT 1 AS seq UNION ALL SELECT 2 UNION ALL SELECT 3
+) n;
+
+INSERT INTO guardian (first_name, last_name, nic, relationship, phone, email, address, occupation)
+SELECT CONCAT('Parent', LPAD(d.grade_id, 2, '0'), LPAD(d.seq, 2, '0')),
+       d.last_name, d.guardian_nic,
+       CASE WHEN d.gender = 'Female' THEN 'Mother' ELSE 'Father' END,
+       d.guardian_phone, d.guardian_email, d.address, 'Demo Parent'
+FROM demo_students d
+WHERE NOT EXISTS (SELECT 1 FROM guardian gd WHERE gd.nic = d.guardian_nic);
+
+INSERT INTO user (username, password, email, user_type_id)
+SELECT d.username,
+       '$2a$12$LkS6kosTT.4/3lEVrUkIMuw4/4b4/rjzVyEEpzSNGpp6srmIFNbXq',
+       d.email, 3
+FROM demo_students d
+WHERE NOT EXISTS (SELECT 1 FROM user u WHERE u.username = d.username OR u.email = d.email);
+
+INSERT INTO student (student_id, first_name, last_name, dob, gender, nic, email, phone,
+                     address, grade_id, guardian_id, user_id, registration_date, is_active)
+SELECT d.student_id, d.first_name, d.last_name, d.dob, d.gender, d.nic, d.email,
+       d.phone, d.address, d.grade_id, gd.guardian_id, u.user_id, CURDATE(), TRUE
+FROM demo_students d
+JOIN guardian gd ON gd.nic = d.guardian_nic
+JOIN user u ON u.username = d.username
+WHERE NOT EXISTS (
+    SELECT 1 FROM student s
+    WHERE s.student_id = d.student_id OR s.email = d.email OR s.nic = d.nic
+);
+
+-- Four core subjects for every grade/section.
+INSERT IGNORE INTO subject (subject_name, grade_id, description)
+SELECT subj.subject_name, g.grade_id,
+       CONCAT(subj.subject_name, ' for ', g.grade_name, ' ', g.section)
+FROM grade g
+CROSS JOIN (
+    SELECT 'Mathematics' AS subject_name UNION ALL
+    SELECT 'Science' UNION ALL
+    SELECT 'English' UNION ALL
+    SELECT 'Sinhala'
+) subj;
+
+-- Give every grade a class teacher and a teacher for each subject. Teachers
+-- are assigned round-robin so every seeded teacher account has data.
+DROP TEMPORARY TABLE IF EXISTS demo_grade_teacher;
+CREATE TEMPORARY TABLE demo_grade_teacher AS
+SELECT gr.grade_id, t.NIC AS teacher_NIC
+FROM (
+    SELECT grade_id, ROW_NUMBER() OVER (ORDER BY grade_id) AS rn
+    FROM grade
+) gr
+JOIN (
+    SELECT NIC,
+           ROW_NUMBER() OVER (ORDER BY (NIC = '902345678V') DESC, NIC) AS rn,
+           COUNT(*) OVER () AS teacher_count
+    FROM teacher
+    WHERE status_id = (SELECT status_id FROM teacher_status WHERE status_name = 'Active')
+) t ON t.rn = 1 + MOD(gr.rn - 1, t.teacher_count);
+
+INSERT IGNORE INTO teacher_class (teacher_NIC, grade_id, is_class_teacher, academic_year)
+SELECT teacher_NIC, grade_id, TRUE, YEAR(CURDATE())
+FROM demo_grade_teacher;
+
+INSERT IGNORE INTO teacher_subject (teacher_NIC, subject_id, grade_id, academic_year)
+SELECT dt.teacher_NIC, s.subject_id, s.grade_id, YEAR(CURDATE())
+FROM demo_grade_teacher dt
+JOIN subject s ON s.grade_id = dt.grade_id;
+
+-- Two exams for every subject and grade: a past 1st-term exam and an
+-- upcoming 2nd-term exam.
+INSERT INTO exam (exam_name, exam_type_id, subject_id, grade_id, exam_date,
+                  max_marks, duration_minutes, description)
+SELECT CONCAT('Demo ', s.subject_name, ' ', et.exam_type_name, ' - ',
+              g.grade_name, ' ', g.section),
+       et.exam_type_id, s.subject_id, s.grade_id,
+       DATE_ADD(CURDATE(), INTERVAL (
+           CASE et.exam_type_name WHEN '1st Term' THEN -60 ELSE 14 END
+           + MOD(s.grade_id, 5)
+       ) DAY),
+       100.00, 90,
+       CONCAT('Auto-generated demo exam: ', s.subject_name, ' ', et.exam_type_name,
+              ' for ', g.grade_name, ' ', g.section)
+FROM subject s
+JOIN grade g ON s.grade_id = g.grade_id
+JOIN exam_type et ON et.exam_type_name IN ('1st Term', '2nd Term')
+WHERE NOT EXISTS (
+    SELECT 1 FROM exam e
+    WHERE e.exam_name = CONCAT('Demo ', s.subject_name, ' ', et.exam_type_name,
+                               ' - ', g.grade_name, ' ', g.section)
+);
+
+-- Marks for every exam and every active student in the matching grade. This
+-- also fills the original sample exams that previously had no results.
+INSERT IGNORE INTO result (student_id, exam_id, marks_obtained, grade_letter,
+                           teacher_NIC, remarks)
+SELECT x.student_id, x.exam_id, x.marks_obtained,
+       CASE
+           WHEN x.marks_obtained >= 75 THEN 'A'
+           WHEN x.marks_obtained >= 65 THEN 'B'
+           WHEN x.marks_obtained >= 55 THEN 'C'
+           WHEN x.marks_obtained >= 35 THEN 'S'
+           ELSE 'F'
+       END,
+       x.teacher_NIC,
+       'Auto-generated demo result'
+FROM (
+    SELECT st.student_id, e.exam_id,
+           55 + MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + e.exam_id * 7, 41) AS marks_obtained,
+           (SELECT tc.teacher_NIC
+            FROM teacher_class tc
+            WHERE tc.grade_id = e.grade_id
+            ORDER BY tc.is_class_teacher DESC, tc.teacher_NIC
+            LIMIT 1) AS teacher_NIC
+    FROM exam e
+    JOIN student st ON st.grade_id = e.grade_id AND st.is_active = TRUE
+    WHERE NOT EXISTS (
+        SELECT 1 FROM result r
+        WHERE r.student_id = st.student_id AND r.exam_id = e.exam_id
+    )
+) x;
+
+-- Attendance for the last 30 days (weekdays only), including today when the
+-- script is run on a weekday.
+INSERT IGNORE INTO student_attendance (student_id, date_time, attendance_date,
+                                       status, check_in_time, check_out_time, remarks)
+SELECT st.student_id,
+       TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL n.seq DAY), '08:00:00'),
+       DATE_SUB(CURDATE(), INTERVAL n.seq DAY),
+       CASE
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + n.seq, 12) = 0 THEN 'Absent'
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + n.seq, 12) IN (4, 8) THEN 'Late'
+           ELSE 'Present'
+       END,
+       CASE
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + n.seq, 12) = 0 THEN NULL
+           ELSE '08:00:00'
+       END,
+       CASE
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + n.seq, 12) = 0 THEN NULL
+           ELSE '14:00:00'
+       END,
+       'Auto-generated demo attendance'
+FROM student st
+CROSS JOIN (
+    SELECT 0 AS seq UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3
+    UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7
+    UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11
+    UNION ALL SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15
+    UNION ALL SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19
+    UNION ALL SELECT 20 UNION ALL SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23
+    UNION ALL SELECT 24 UNION ALL SELECT 25 UNION ALL SELECT 26 UNION ALL SELECT 27
+    UNION ALL SELECT 28 UNION ALL SELECT 29
+) n
+WHERE st.is_active = TRUE
+  AND DAYOFWEEK(DATE_SUB(CURDATE(), INTERVAL n.seq DAY)) BETWEEN 2 AND 6
+  AND NOT EXISTS (
+      SELECT 1 FROM student_attendance a
+      WHERE a.student_id = st.student_id
+        AND a.attendance_date = DATE_SUB(CURDATE(), INTERVAL n.seq DAY)
+  );
+
+-- Three fee records per student: one paid, one pending and one overdue.
+INSERT INTO fee (student_id, fee_type_id, amount, due_date, paid_date, status,
+                 receipt_no, payment_method, remarks)
+SELECT st.student_id, ft.fee_type_id, ft.default_amount,
+       CASE f.seq
+           WHEN 1 THEN DATE_SUB(CURDATE(), INTERVAL 45 DAY)
+           WHEN 2 THEN DATE_ADD(CURDATE(), INTERVAL 20 DAY)
+           ELSE DATE_SUB(CURDATE(), INTERVAL 10 DAY)
+       END,
+       CASE f.seq WHEN 1 THEN DATE_SUB(CURDATE(), INTERVAL 40 DAY) ELSE NULL END,
+       CASE f.seq WHEN 1 THEN 'Paid' WHEN 2 THEN 'Pending' ELSE 'Overdue' END,
+       CASE f.seq WHEN 1 THEN CONCAT('RCP-DEMO-', st.student_id, '-1') ELSE NULL END,
+       CASE f.seq WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' ELSE 'Online' END,
+       CONCAT('Auto-generated demo fee ', f.seq)
+FROM student st
+CROSS JOIN (
+    SELECT 1 AS seq UNION ALL SELECT 2 UNION ALL SELECT 3
+) f
+JOIN fee_type ft ON ft.fee_type_name = CASE f.seq
+    WHEN 1 THEN 'SDS Contribution'
+    WHEN 2 THEN 'Society/Club Fee'
+    ELSE 'Trip Charge'
+END
+WHERE NOT EXISTS (
+    SELECT 1 FROM fee x
+    WHERE x.student_id = st.student_id
+      AND x.remarks = CONCAT('Auto-generated demo fee ', f.seq)
+);
+
+-- Finance transactions for both income and expense charts/tables.
+INSERT INTO finance (description, amount, transaction_type_id, transaction_date,
+                     category, added_by, reference_no)
+SELECT x.description, x.amount, tt.transaction_type_id,
+       DATE_SUB(CURDATE(), INTERVAL (x.days_ago) DAY),
+       x.category, 'admin', x.reference_no
+FROM (
+    SELECT 'Term fee collection' AS description, 125000.00 AS amount, 'Income' AS type_name, 5 AS days_ago, 'Fees' AS category, 'FIN-DEMO-001' AS reference_no
+    UNION ALL SELECT 'SDS contribution collection', 85000.00, 'Income', 12, 'Fees', 'FIN-DEMO-002'
+    UNION ALL SELECT 'Library fine collection', 12500.00, 'Income', 20, 'Library', 'FIN-DEMO-003'
+    UNION ALL SELECT 'Canteen income', 45000.00, 'Income', 28, 'Canteen', 'FIN-DEMO-004'
+    UNION ALL SELECT 'Donation from old students', 100000.00, 'Income', 45, 'Donations', 'FIN-DEMO-005'
+    UNION ALL SELECT 'Sports meet sponsorship', 75000.00, 'Income', 60, 'Sponsorship', 'FIN-DEMO-006'
+    UNION ALL SELECT 'Teacher salaries', 425000.00, 'Expense', 3, 'Salaries', 'FIN-DEMO-007'
+    UNION ALL SELECT 'Electricity bill', 38000.00, 'Expense', 10, 'Utilities', 'FIN-DEMO-008'
+    UNION ALL SELECT 'Water bill', 14500.00, 'Expense', 16, 'Utilities', 'FIN-DEMO-009'
+    UNION ALL SELECT 'Classroom repairs', 56000.00, 'Expense', 25, 'Maintenance', 'FIN-DEMO-010'
+    UNION ALL SELECT 'Library books purchase', 72000.00, 'Expense', 40, 'Library', 'FIN-DEMO-011'
+    UNION ALL SELECT 'Sports equipment', 32500.00, 'Expense', 55, 'Sports', 'FIN-DEMO-012'
+) x
+JOIN transaction_type tt ON tt.type_name = x.type_name
+WHERE NOT EXISTS (SELECT 1 FROM finance f WHERE f.reference_no = x.reference_no);
+
+-- Events covering every event status.
+INSERT INTO event (event_name, description, start_date, end_date, event_status_id,
+                   created_by, location)
+SELECT x.event_name, x.description, x.start_date, x.end_date,
+       es.event_status_id, 'admin', x.location
+FROM (
+    SELECT 'Annual Sports Meet' AS event_name, 'Inter-house athletics competition' AS description,
+           DATE_ADD(CURDATE(), INTERVAL 30 DAY) AS start_date,
+           DATE_ADD(CURDATE(), INTERVAL 31 DAY) AS end_date,
+           'Active' AS status_name, 'Main Ground' AS location
+    UNION ALL SELECT 'Science Exhibition', 'Student science projects and demonstrations',
+           DATE_ADD(CURDATE(), INTERVAL 45 DAY), DATE_ADD(CURDATE(), INTERVAL 45 DAY),
+           'Active', 'Main Hall'
+    UNION ALL SELECT 'Parents Meeting', 'Term progress meeting with parents',
+           DATE_SUB(CURDATE(), INTERVAL 20 DAY), DATE_SUB(CURDATE(), INTERVAL 20 DAY),
+           'Completed', 'Auditorium'
+    UNION ALL SELECT 'Founders Day', 'School founders day ceremony',
+           DATE_SUB(CURDATE(), INTERVAL 60 DAY), DATE_SUB(CURDATE(), INTERVAL 60 DAY),
+           'Completed', 'Main Hall'
+    UNION ALL SELECT 'Educational Trip', 'Grade 10 educational tour',
+           DATE_ADD(CURDATE(), INTERVAL 60 DAY), DATE_ADD(CURDATE(), INTERVAL 61 DAY),
+           'Postponed', 'Kandy'
+    UNION ALL SELECT 'Inter-School Debate', 'Debate competition with neighbouring schools',
+           DATE_ADD(CURDATE(), INTERVAL 21 DAY), DATE_ADD(CURDATE(), INTERVAL 21 DAY),
+           'Cancelled', 'Auditorium'
+) x
+JOIN event_status es ON es.status_name = x.status_name
+WHERE NOT EXISTS (SELECT 1 FROM event e WHERE e.event_name = x.event_name);
+
+-- Teacher attendance for the last two weeks (weekdays only).
+INSERT IGNORE INTO teacher_attendance (teacher_NIC, date_time, attendance_date,
+                                       check_in, check_out, duration)
+SELECT t.NIC,
+       TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL n.seq DAY), '07:30:00'),
+       DATE_SUB(CURDATE(), INTERVAL n.seq DAY),
+       '07:30:00', '15:30:00', 480
+FROM teacher t
+CROSS JOIN (
+    SELECT 1 AS seq UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+    UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8
+    UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12
+    UNION ALL SELECT 13 UNION ALL SELECT 14
+) n
+WHERE DAYOFWEEK(DATE_SUB(CURDATE(), INTERVAL n.seq DAY)) BETWEEN 2 AND 6
+  AND NOT EXISTS (
+      SELECT 1 FROM teacher_attendance a
+      WHERE a.teacher_NIC = t.NIC
+        AND a.attendance_date = DATE_SUB(CURDATE(), INTERVAL n.seq DAY)
+  );
+
+-- Leave requests for every teacher, in both pending and approved states.
+INSERT INTO teacher_leave (teacher_NIC, leave_type_id, start_date, end_date,
+                           reason, status, approved_by, approved_date)
+SELECT t.NIC, lt.leave_type_id,
+       DATE_ADD(CURDATE(), INTERVAL (7 + x.seq * 3) DAY),
+       DATE_ADD(CURDATE(), INTERVAL (8 + x.seq * 3) DAY),
+       CONCAT('Auto-generated demo leave ', x.seq),
+       CASE x.seq WHEN 1 THEN 'Approved' ELSE 'Pending' END,
+       CASE x.seq WHEN 1 THEN 'admin' ELSE NULL END,
+       CASE x.seq WHEN 1 THEN NOW() ELSE NULL END
+FROM teacher t
+CROSS JOIN (
+    SELECT 1 AS seq UNION ALL SELECT 2
+) x
+JOIN leave_type lt ON lt.leave_type_name = CASE x.seq
+    WHEN 1 THEN 'Casual Leave'
+    ELSE 'Sick Leave'
+END
+WHERE NOT EXISTS (
+    SELECT 1 FROM teacher_leave tl
+    WHERE tl.teacher_NIC = t.NIC
+      AND tl.reason = CONCAT('Auto-generated demo leave ', x.seq)
+);
+
+-- Extra books so every library category has stock.
+INSERT INTO book (title, author, isbn, category_id, quantity, available_qty,
+                  publisher, publication_year, price, location, barcode)
+SELECT x.title, x.author, x.isbn, x.category_id, 50, 50,
+       x.publisher, x.publication_year, x.price, x.location, x.barcode
+FROM (
+    SELECT 'Oxford School Dictionary' AS title, 'Oxford University Press' AS author,
+           '978-0192763502' AS isbn, 4 AS category_id, 'Oxford University Press' AS publisher,
+           2019 AS publication_year, 2500.00 AS price, 'D-01' AS location, 'BK009' AS barcode
+    UNION ALL SELECT 'Collins World Atlas', 'Collins', '978-0008274395', 4,
+           'HarperCollins', 2020, 3200.00, 'D-02', 'BK010'
+    UNION ALL SELECT 'The Story of Sri Lanka', 'K. M. de Silva', '978-9550000001', 5,
+           'Sri Lanka Press', 2018, 1800.00, 'C-03', 'BK011'
+    UNION ALL SELECT 'Python Programming for Beginners', 'Mark Myers', '978-1718500001', 7,
+           'No Starch Press', 2021, 2100.00, 'A-16', 'BK012'
+) x
+WHERE NOT EXISTS (
+    SELECT 1 FROM book b WHERE b.barcode = x.barcode OR b.isbn = x.isbn
+);
+
+UPDATE book SET quantity = GREATEST(quantity, 50);
+
+-- Remove only auto-generated demo issues so this block stays repeatable.
+DELETE FROM book_issue WHERE remarks LIKE 'Auto-generated demo issue%';
+
+-- Every student has at least one active library loan.
+INSERT INTO book_issue (book_id, student_id, issue_date, due_date, return_date,
+                        fine, status, remarks)
+SELECT b.book_id, st.student_id,
+       DATE_SUB(CURDATE(), INTERVAL 20 DAY),
+       CASE
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, 4) = 0
+               THEN DATE_SUB(CURDATE(), INTERVAL 5 DAY)
+           ELSE DATE_ADD(CURDATE(), INTERVAL 7 DAY)
+       END,
+       NULL,
+       0.00,
+       CASE
+           WHEN MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, 4) = 0 THEN 'Overdue'
+           ELSE 'Issued'
+       END,
+       'Auto-generated demo issue active'
+FROM student st
+JOIN (
+    SELECT book_id, ROW_NUMBER() OVER (ORDER BY book_id) AS rn,
+           COUNT(*) OVER () AS book_count
+    FROM book
+) b ON b.rn = 1 + MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, b.book_count)
+WHERE NOT EXISTS (
+    SELECT 1 FROM book_issue bi
+    WHERE bi.student_id = st.student_id
+      AND bi.status IN ('Issued', 'Overdue')
+);
+
+-- Some students also have returned history and a library fine.
+INSERT INTO book_issue (book_id, student_id, issue_date, due_date, return_date,
+                        fine, status, remarks)
+SELECT b.book_id, st.student_id,
+       DATE_SUB(CURDATE(), INTERVAL 45 DAY),
+       DATE_SUB(CURDATE(), INTERVAL 20 DAY),
+       DATE_SUB(CURDATE(), INTERVAL 25 DAY),
+       50.00,
+       'Returned',
+       'Auto-generated demo issue returned'
+FROM student st
+JOIN (
+    SELECT book_id, ROW_NUMBER() OVER (ORDER BY book_id) AS rn,
+           COUNT(*) OVER () AS book_count
+    FROM book
+) b ON b.rn = 1 + MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, b.book_count)
+WHERE MOD(CAST(RIGHT(st.student_id, 3) AS UNSIGNED) + st.grade_id, 3) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM book_issue bi
+      WHERE bi.student_id = st.student_id
+        AND bi.remarks = 'Auto-generated demo issue returned'
+  );
+
+-- Keep stock counts consistent with the generated issue records.
+UPDATE book b
+SET b.available_qty = GREATEST(0, b.quantity - (
+    SELECT COUNT(*) FROM book_issue bi
+    WHERE bi.book_id = b.book_id AND bi.status IN ('Issued', 'Overdue')
+));
+
+DROP TEMPORARY TABLE IF EXISTS demo_students;
+DROP TEMPORARY TABLE IF EXISTS demo_grade_teacher;
+
+-- ============================================
 -- END OF DATABASE SCHEMA
 -- ============================================

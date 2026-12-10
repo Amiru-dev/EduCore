@@ -90,10 +90,10 @@
             <attribute name="Specification-Vendor" value="EduCore Software"/>
 
             <!-- Developer Information -->
-            <attribute name="Developer-Team" value="Sheshan Danuksha,Rashintha Jerom,Dulasha Perera,Dulangana Dhamsara,Yomal Kavinda,Amiru Upek"/>
-            <attribute name="Lead-Developer" value="Sheshan Danuksha"/>
-            <attribute name="Contact-Email" value="sheshandanuksha19@gmail.com"/>
-            <attribute name="Support-Email" value="sheshandanuksha19@gmail.com"/>
+            <attribute name="Developer-Team" value="Amiru Upek,Amaya Y.G.N.,Sandeni Nisadara"/>
+            <attribute name="Lead-Developer" value="Amiru Upek"/>
+            <attribute name="Contact-Email" value="amirupekw@gmail.com"/>
+            <attribute name="Support-Email" value="amirupekw@gmail.com"/>
 
             <!-- Application Details -->
             <attribute name="Application-Name" value="EduCore School Management System"/>

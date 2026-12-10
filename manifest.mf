@@ -10,10 +10,10 @@ Built-Date: 2026-08-18
 Specification-Title: School Management System
 Specification-Version: 1.0
 Specification-Vendor: EduCore Software
-Developer-Team: Sheshan Danuksha,Rashintha Jerom,Dulasha Perera,Dulangana Dhamsara,Yomal Kavinda,Amiru Upek
-Lead-Developer: Sheshan Danuksha
-Contact-Email: sheshandanuksha19@gmail.com
-Support-Email: sheshandanuksha19@gmail.com
+Developer-Team: Amiru Upek,Amaya Y.G.N.,Sandeni Nisadara
+Lead-Developer: Amiru Upek
+Contact-Email: amirupekw@gmail.com
+Support-Email: amirupekw@gmail.com
 Application-Name: EduCore School Management System
 Application-Category: School Management
 License: Proprietary
