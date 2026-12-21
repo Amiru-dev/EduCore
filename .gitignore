@@ -15,3 +15,8 @@ barcode.png
 /Logs
 /Barcodes
 nbproject/private/private.xml
+
+# Local secrets - never commit
+.env
+.env.*
+!.env.example

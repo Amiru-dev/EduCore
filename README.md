@@ -137,19 +137,22 @@ ant jar
 - Student registration email notification
 
 #### Email Configuration
-The SMTP password is **not** stored in the repository. Before sending email, set the `EDUCORE_EMAIL_PASSWORD` environment variable to a Gmail App Password for the sender account (or pass `-Deducore.email.password=...` as a system property):
+The SMTP password is **not** stored in the repository. It is read from a local, git-ignored `.env` file in the project root:
 
-```powershell
-# Windows (PowerShell)
-$env:EDUCORE_EMAIL_PASSWORD="your-16-char-app-password"
-```
+1. Copy the template: `Copy-Item .env.example .env` (Windows) or `cp .env.example .env` (macOS/Linux).
+2. Put your Gmail App Password in `.env`:
+   ```
+   EDUCORE_EMAIL_PASSWORD=your-16-char-app-password
+   ```
+3. Start the application as usual — no OS environment variable is needed.
 
-```bash
-# macOS / Linux
-export EDUCORE_EMAIL_PASSWORD="your-16-char-app-password"
-```
-
-If the variable is missing, email sending fails with a clear "Email password is not configured" message.
+Notes:
+- `.env` is listed in `.gitignore`; never commit it.
+- Values may be wrapped in single or double quotes, and `export KEY=value` syntax is accepted.
+- To use a different file, pass `-Deducore.env.file=path/to/file` or set `EDUCORE_ENV_FILE`.
+- A `~/.educore/.env` file is also checked as a fallback when the project-root `.env` does not define the password.
+- Lookup order: `-Deducore.email.password` system property → `EDUCORE_EMAIL_PASSWORD` environment variable → `.env` file.
+- If no password is found, email sending fails with a clear "Email password is not configured" message.
 
 ### QR/Barcode Generation
 - Student ID QR codes
