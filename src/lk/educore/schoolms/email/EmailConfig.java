@@ -6,23 +6,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 
 /**
  * Resolves the credentials used for outgoing EduCore email.
  *
  * <p>Secrets are never stored in source control. The SMTP password (a Gmail app
- * password) is looked up, in order, from:</p>
- * <ol>
- * <li>the {@code educore.email.password} system property,</li>
- * <li>the {@code EDUCORE_EMAIL_PASSWORD} environment variable,</li>
- * <li>a {@code .env} file in the working directory (or the file named by the
- * {@code educore.env.file} system property / {@code EDUCORE_ENV_FILE}
- * environment variable),</li>
- * <li>{@code ~/.educore/.env}.</li>
- * </ol>
+ * password) is read only from the {@code .env} file in the project root
+ * (the application's working directory). The file is git-ignored; copy
+ * {@code .env.example} to {@code .env} and fill in the password.</p>
  *
  * <p>The password is resolved each time an email is sent, so editing the
  * {@code .env} file takes effect without restarting the application.</p>
@@ -30,96 +21,34 @@ import java.util.List;
 final class EmailConfig {
 
     /**
-     * Key holding the SMTP password in the environment or in the {@code .env}
-     * file.
+     * Key holding the SMTP password in the {@code .env} file.
      */
-    static final String PASSWORD_ENV = "EDUCORE_EMAIL_PASSWORD";
+    static final String PASSWORD_KEY = "EDUCORE_EMAIL_PASSWORD";
 
     /**
-     * System property holding the SMTP password.
+     * Name of the file holding local secrets, resolved against the working
+     * directory.
      */
-    private static final String PASSWORD_PROPERTY = "educore.email.password";
-
-    /**
-     * System property naming an explicit {@code .env} file to read.
-     */
-    private static final String ENV_FILE_PROPERTY = "educore.env.file";
-
-    /**
-     * Environment variable naming an explicit {@code .env} file to read.
-     */
-    private static final String ENV_FILE_ENV = "EDUCORE_ENV_FILE";
-
-    /**
-     * Default {@code .env} file name, resolved against the working directory.
-     */
-    private static final String DEFAULT_ENV_FILE = ".env";
+    private static final String ENV_FILE = ".env";
 
     private EmailConfig() {
     }
 
     /**
-     * Read the SMTP password from the system property, environment, or
-     * {@code .env} file.
+     * Read the SMTP password from the {@code .env} file.
      *
      * @return the configured password
      * @throws EmailException if no password has been configured
      */
     static String password() throws EmailException {
-        String password = System.getProperty(PASSWORD_PROPERTY);
-        if (isBlank(password)) {
-            password = System.getenv(PASSWORD_ENV);
-        }
-        if (isBlank(password)) {
-            password = readFromEnvFiles();
-        }
+        String password = readValue(Paths.get(ENV_FILE), PASSWORD_KEY);
         if (isBlank(password)) {
             throw new EmailException(
-                    "Email password is not configured. Add " + PASSWORD_ENV
-                    + " to a .env file in the project root (see .env.example), "
-                    + "or set it as an environment variable.",
+                    "Email password is not configured. Add " + PASSWORD_KEY
+                    + " to the .env file in the project root (see .env.example).",
                     EmailException.ErrorType.AUTHENTICATION_FAILED);
         }
         return password;
-    }
-
-    /**
-     * Look up the password in the configured {@code .env} file(s).
-     *
-     * @return the password, or {@code null} when no file defines it
-     */
-    private static String readFromEnvFiles() {
-        for (Path file : candidateEnvFiles()) {
-            String value = readValue(file, PASSWORD_ENV);
-            if (!isBlank(value)) {
-                return value;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Files to search, in order. An explicit file replaces the default
-     * locations instead of being added to them.
-     *
-     * @return the candidate {@code .env} files
-     */
-    private static List<Path> candidateEnvFiles() {
-        String explicit = System.getProperty(ENV_FILE_PROPERTY);
-        if (isBlank(explicit)) {
-            explicit = System.getenv(ENV_FILE_ENV);
-        }
-        if (!isBlank(explicit)) {
-            return Collections.singletonList(Paths.get(explicit.trim()));
-        }
-
-        Path workingDirectoryFile = Paths.get(DEFAULT_ENV_FILE);
-        String home = System.getProperty("user.home");
-        if (isBlank(home)) {
-            return Collections.singletonList(workingDirectoryFile);
-        }
-        Path homeFile = Paths.get(home, ".educore", DEFAULT_ENV_FILE);
-        return Arrays.asList(workingDirectoryFile, homeFile);
     }
 
     /**

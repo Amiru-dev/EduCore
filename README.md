@@ -148,10 +148,10 @@ The SMTP password is **not** stored in the repository. It is read from a local, 
 
 Notes:
 - `.env` is listed in `.gitignore`; never commit it.
+- The `.env` file is the **only** source for the email password — OS environment variables and system properties are ignored.
+- The file is read from the application's working directory (the project root when run from NetBeans or `ant run`).
 - Values may be wrapped in single or double quotes, and `export KEY=value` syntax is accepted.
-- To use a different file, pass `-Deducore.env.file=path/to/file` or set `EDUCORE_ENV_FILE`.
-- A `~/.educore/.env` file is also checked as a fallback when the project-root `.env` does not define the password.
-- Lookup order: `-Deducore.email.password` system property → `EDUCORE_EMAIL_PASSWORD` environment variable → `.env` file.
+- The file is re-read on every send, so changes apply without restarting.
 - If no password is found, email sending fails with a clear "Email password is not configured" message.
 
 ### QR/Barcode Generation
