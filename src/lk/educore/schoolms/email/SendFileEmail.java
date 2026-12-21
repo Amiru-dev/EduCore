@@ -13,11 +13,11 @@ import javax.activation.*;
  */
 public class SendFileEmail {
 
-    // Email configuration
+    // Email configuration. The SMTP password is not stored here; it is read
+    // from the environment by EmailConfig.password().
     private static final String EMAIL_HOST = "smtp.gmail.com";
     private static final String EMAIL_PORT = "465";
     private static final String EMAIL_USERNAME = "educore.cca@gmail.com";
-    private static final String EMAIL_PASSWORD = "vonaxnuznvycqjqv";
     private static final String FROM_EMAIL = "educore.cca@gmail.com";
 
     /**
@@ -54,11 +54,13 @@ public class SendFileEmail {
             props.put("mail.smtp.timeout", "10000");
             props.put("mail.smtp.writetimeout", "10000");
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -139,11 +141,13 @@ public class SendFileEmail {
             props.put("mail.smtp.timeout", "10000");
             props.put("mail.smtp.writetimeout", "10000");
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -177,6 +181,8 @@ public class SendFileEmail {
             // Send email
             Transport.send(mimeMessage);
 
+        } catch (EmailException e) {
+            throw e;
         } catch (AuthenticationFailedException e) {
             throw new EmailException("Email authentication failed", EmailException.ErrorType.AUTHENTICATION_FAILED, to, e);
         } catch (MessagingException e) {
@@ -223,11 +229,13 @@ public class SendFileEmail {
             props.put("mail.smtp.timeout", "10000");
             props.put("mail.smtp.writetimeout", "10000");
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -258,6 +266,8 @@ public class SendFileEmail {
             // Send email
             Transport.send(mimeMessage);
 
+        } catch (EmailException e) {
+            throw e;
         } catch (AuthenticationFailedException e) {
             throw new EmailException("Email authentication failed", EmailException.ErrorType.AUTHENTICATION_FAILED, to, e);
         } catch (MessagingException e) {
@@ -304,11 +314,13 @@ public class SendFileEmail {
             props.put("mail.smtp.timeout", "10000");
             props.put("mail.smtp.writetimeout", "10000");
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -339,6 +351,8 @@ public class SendFileEmail {
             // Send email
             Transport.send(mimeMessage);
 
+        } catch (EmailException e) {
+            throw e;
         } catch (AuthenticationFailedException e) {
             throw new EmailException("Email authentication failed", EmailException.ErrorType.AUTHENTICATION_FAILED, to, e);
         } catch (MessagingException e) {

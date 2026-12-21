@@ -136,6 +136,21 @@ ant jar
 - QR code generation and email attachment
 - Student registration email notification
 
+#### Email Configuration
+The SMTP password is **not** stored in the repository. Before sending email, set the `EDUCORE_EMAIL_PASSWORD` environment variable to a Gmail App Password for the sender account (or pass `-Deducore.email.password=...` as a system property):
+
+```powershell
+# Windows (PowerShell)
+$env:EDUCORE_EMAIL_PASSWORD="your-16-char-app-password"
+```
+
+```bash
+# macOS / Linux
+export EDUCORE_EMAIL_PASSWORD="your-16-char-app-password"
+```
+
+If the variable is missing, email sending fails with a clear "Email password is not configured" message.
+
 ### QR/Barcode Generation
 - Student ID QR codes
 - Library book barcodes
@@ -249,7 +264,7 @@ Contains build configuration with manifest attributes for JAR creation.
 ### Email Issues
 1. Enable 2FA on Gmail
 2. Generate App Password
-3. Update email configuration in code
+3. Set the `EDUCORE_EMAIL_PASSWORD` environment variable (see Email Configuration)
 4. Check internet connection
 
 ### Build Issues

@@ -10,11 +10,11 @@ import javax.mail.internet.*;
  */
 public class SendEmail {
 
-    // Email configuration
+    // Email configuration. The SMTP password is not stored here; it is read
+    // from the environment by EmailConfig.password().
     private static final String EMAIL_HOST = "smtp.gmail.com";
     private static final String EMAIL_PORT = "465";
     private static final String EMAIL_USERNAME = "educore.cca@gmail.com";
-    private static final String EMAIL_PASSWORD = "vonaxnuznvycqjqv";
     private static final String FROM_EMAIL = "educore.cca@gmail.com";
 
     /**
@@ -44,11 +44,13 @@ public class SendEmail {
             props.put("mail.smtp.timeout", "10000");
             props.put("mail.smtp.writetimeout", "10000");
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -99,11 +101,13 @@ public class SendEmail {
             props.put("mail.smtp.starttls.enable", "true");
             props.put("mail.smtp.ssl.trust", EMAIL_HOST);
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -154,11 +158,13 @@ public class SendEmail {
             props.put("mail.smtp.starttls.enable", "true");
             props.put("mail.smtp.ssl.trust", EMAIL_HOST);
 
+            final String password = EmailConfig.password();
+
             // Create session with authentication
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
@@ -216,10 +222,12 @@ public class SendEmail {
             props.put("mail.smtp.starttls.enable", "true");
             props.put("mail.smtp.ssl.trust", EMAIL_HOST);
 
+            final String password = EmailConfig.password();
+
             Session session = Session.getInstance(props, new Authenticator() {
                 @Override
                 protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(EMAIL_USERNAME, EMAIL_PASSWORD);
+                    return new PasswordAuthentication(EMAIL_USERNAME, password);
                 }
             });
 
