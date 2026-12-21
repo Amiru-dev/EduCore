@@ -3,6 +3,35 @@
 ## Project Overview
 EduCore is a comprehensive School Management System built with Java Swing, designed to manage all aspects of school administration including student management, teacher management, fees, exams, transport, finance, library, events, and guardians.
 
+## Screenshots
+
+### Sign In
+![Sign In](docs/screenshots/sign-in.png)
+
+### Admin Dashboard
+![Dashboard](docs/screenshots/dashboard.png)
+
+| Students | Teachers |
+| --- | --- |
+| ![Students](docs/screenshots/students.png) | ![Teachers](docs/screenshots/teachers.png) |
+
+| Fees | Exams |
+| --- | --- |
+| ![Fees](docs/screenshots/fees.png) | ![Exams](docs/screenshots/exams.png) |
+
+| Academic Performance | Finance |
+| --- | --- |
+| ![Academic](docs/screenshots/academic.png) | ![Finance](docs/screenshots/finance.png) |
+
+| Events | Guardians |
+| --- | --- |
+| ![Events](docs/screenshots/events.png) | ![Guardians](docs/screenshots/guardians.png) |
+
+### Library
+![Library](docs/screenshots/library.png)
+
+> All screenshots were captured from the running application using the sample data from `school_management_db.sql`.
+
 ## Project Structure
 
 ### Package Structure
